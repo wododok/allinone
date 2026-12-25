@@ -4,11 +4,13 @@ const pad = n => String(n).padStart(2, '0');
 const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const date = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-const weekStart = d => add(d, -d.getDay());
+const weekStart = d => add(d, -((d.getDay() + 6) % 7)); // 월요일 시작
 const DOW = '일월화수목금토';
+const EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const COLORS = ['#cbb8ce','#f4eca8','#cdf0a8','#9db1da','#f29bd2','#cddadb','#dfd9c6'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
-const fresh = () => ({diary:{}, events:{}, todos:{}, habits:[], expenses:[], highlight:{}, stickers:[], scale:1, fontName:''});
+const fresh = () => ({diary:{}, plans:[], todos:{}, habits:[], expenses:[], highlight:{}, stickers:[], scale:1, fontName:''});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 const urls = {};
@@ -16,17 +18,35 @@ const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어�
 
 /* ---------- 조각 ---------- */
 const title = (t, r = '') => `<div class="title"><span>${t}</span>${r}</div>`;
-const step = label => `<div class="step"><button data-a="move" data-v="-1" aria-label="이전">‹</button><span>${label}</span><button data-a="move" data-v="1" aria-label="다음">›</button></div>`;
+const head = (t, r = '') => `<div class="head"><h2>${t}</h2><span>${r}</span></div>`;
+const step = label => `<div class="step"><h2>${label}</h2><div><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div></div>`;
 
-function calendar(start, count, month) {
-  let h = '<div class="cal">' + [...DOW].map(d => `<div class="dow">${d}</div>`).join('') + '</div><div class="cal">';
-  for (let i = 0; i < count; i++) {
-    const d = add(start, i), k = key(d), ev = S.events[k];
-    const has = S.diary[k] || (S.todos[k] || []).length;
-    h += `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}"><b>${d.getDate()}</b>${ev ? `<small>${esc(ev)}</small>` : ''}${has ? '<span class="dot"></span>' : ''}</button>`;
+const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
+function calendar(start, weeks, month) {
+  let h = '<div class="dow">' + ['MON','TUE','WED','THU','FRI','SAT','SUN'].map(d => `<span>${d}</span>`).join('') + '</div>';
+  for (let w = 0; w < weeks; w++) {
+    const days = Array.from({length:7}, (_, i) => add(start, w * 7 + i)), keys = days.map(key);
+    h += '<div class="week"><div class="days">' + days.map((d, i) => {
+      const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length;
+      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
+    }).join('') + '</div><div class="tapes">';
+    // 겹치는 일정은 아래 줄로. 최대 3줄까지 보여 줌
+    const lanes = [], hidden = Array(7).fill(0);
+    for (const p of S.plans.filter(p => p.start <= keys[6] && p.end >= keys[0]).sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end))) {
+      const a = p.start < keys[0] ? 0 : keys.indexOf(p.start), b = p.end > keys[6] ? 6 : keys.indexOf(p.end);
+      let n = lanes.findIndex(end => end < a);
+      if (n < 0) n = lanes.length;
+      if (n > 2) { for (let i = a; i <= b; i++) hidden[i]++; continue; }
+      lanes[n] = b;
+      h += `<span class="tape" style="grid-column:${a + 1}/${b + 2};grid-row:${n + 1};background:${COLORS[p.color] || COLORS[0]}">${esc(p.title)}</span>`;
+    }
+    h += hidden.map((n, i) => n ? `<span class="more" style="grid-column:${i + 1};grid-row:4">+${n}</span>` : '').join('');
+    h += '</div></div>';
   }
-  return h + '</div>';
+  return h;
 }
+const planRows = list => list.map(p => `<div class="row pad"><span class="bar" style="background:${COLORS[p.color] || COLORS[0]}"></span><span class="grow">${esc(p.title)}<small>${date(p.start).getMonth() + 1}/${date(p.start).getDate()}${p.end > p.start ? ` – ${date(p.end).getMonth() + 1}/${date(p.end).getDate()}` : ''}</small></span><button class="x" data-a="planDel" data-v="${esc(p.id)}" aria-label="일정 삭제">×</button></div>`).join('');
+const planForm = k => `<form class="plan" data-f="plan"><input name="t" placeholder="+ 일정" required autocomplete="off"><input type="date" name="start" value="${k}" required aria-label="시작일"><input type="date" name="end" value="${k}" required aria-label="종료일"><span class="swatches">${COLORS.map((c, i) => `<input type="radio" name="color" value="${i}" style="background:${c}" aria-label="색 ${i + 1}"${i === S.plans.length % COLORS.length ? ' checked' : ''}>`).join('')}</span><button class="ok">추가</button></form>`;
 
 const todos = k => (S.todos[k] || []).map(t =>
   `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span><button class="x" data-a="todoDel" data-d="${k}" data-v="${esc(t.id)}" aria-label="삭제">×</button></div>`).join('')
@@ -61,7 +81,7 @@ function expensesOn(k) {
   });
 }
 const sum = list => list.reduce((a, e) => a + e.amt, 0);
-const expenseList = k => expensesOn(k).map(e => `<button class="row wide" data-a="expense" data-d="${k}" data-v="${esc(e.id)}"><span class="grow">${e.every ? `<span class="badge">${esc(e.every)}</span>` : ''}</span><span class="money">${won(e.amt)}<small>${esc(e.memo)}</small></span></button>`).join('');
+const expenseList = k => expensesOn(k).map(e => `<button class="row" data-a="expense" data-d="${k}" data-v="${esc(e.id)}"><span class="grow">${e.every ? `<span class="badge">${esc(e.every)}</span>` : ''}</span><span class="money">${won(e.amt)}<small>${esc(e.memo)}</small></span></button>`).join('');
 const expenseForm = k => `<form class="expense" data-f="expense" data-d="${k}"><input class="amt" name="amt" inputmode="numeric" placeholder="금액" required autocomplete="off"><input class="memo" name="memo" placeholder="한 줄 메모" autocomplete="off"><select name="every"><option value="">반복 없음</option><option>매주</option><option>매월</option></select><button>추가</button></form>`;
 
 const diaryBox = k => `<textarea class="diary" data-i="diary" data-d="${k}" placeholder="오늘은…">${esc(S.diary[k])}</textarea>`;
@@ -71,20 +91,20 @@ const long = d => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})
 const views = {
   home() {
     const now = new Date(), k = key(now), wk = key(weekStart(now)), list = S.todos[k] || [];
-    return `<section class="sec two-weeks">${title(`${now.getFullYear()}년 ${long(now)}`, '<span class="badge">2주</span>')}${calendar(weekStart(now), 14)}</section>
-    <section class="sec highlight"><textarea data-i="highlight" data-d="${wk}" placeholder="이번 주 한마디">${esc(S.highlight[wk])}</textarea></section>
-    <section class="sec cols"><div>${title('오늘의 투두', `<span class="badge">${list.filter(t => t.done).length}/${list.length}</span>`)}${todos(k)}</div><div>${title('해빗')}${habitsSmall(k)}</div></section>
-    <section class="sec">${title('오늘의 일기')}${diaryBox(k)}</section>
-    <section class="sec">${title('가계부', `<span>${won(sum(expensesOn(k)))}</span>`)}${expenseList(k)}${expenseForm(k)}</section>`;
+    return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks')}${calendar(weekStart(now), 2)}</section>
+    <section class="sec">${head('quote')}<textarea class="quote" data-i="highlight" data-d="${wk}" placeholder="이번 주 한마디">${esc(S.highlight[wk])}</textarea></section>
+    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`)}${todos(k)}</section><section class="sec">${head('habit')}${habitsSmall(k)}</section></div>
+    <section class="sec">${head('diary', long(now))}${diaryBox(k)}</section>
+    <section class="sec">${head('money', `<b>${won(sum(expensesOn(k)))}</b>`)}${expenseList(k)}${expenseForm(k)}</section>`;
   },
   diary() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), today = key(new Date());
-    let h = step(`${y}년 ${m + 1}월`);
+    let h = step(`${EN[m]}' ${y}`);
     for (let n = new Date(y, m + 1, 0).getDate(); n > 0; n--) {
       const d = new Date(y, m, n), k = key(d), t = S.diary[k];
       if (k > today) continue;
       const stamp = `<span class="date"><b>${n}</b><small>${DOW[d.getDay()]}</small></span>`;
-      if (openDay === k) h += `<div class="entry open">${stamp}<div class="grow">${diaryBox(k)}<button class="wide" data-a="open" data-v="">접기</button></div></div>`;
+      if (openDay === k) h += `<div class="entry open">${stamp}<div class="grow">${diaryBox(k)}<button class="muted" data-a="open" data-v="">접기</button></div></div>`;
       else if (t) h += `<button class="entry" data-a="open" data-v="${k}">${stamp}<span class="text">${esc(t)}</span></button>`;
       else h += `<button class="entry empty" data-a="open" data-v="${k}" aria-label="${n}일 일기 쓰기"><span class="dot"></span></button>`;
     }
@@ -92,28 +112,29 @@ const views = {
   },
   month() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1);
-    const cells = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7) * 7;
-    return step(`${y}년 ${m + 1}월`) + `<section class="sec">${calendar(weekStart(first), cells, m)}</section>`;
+    const weeks = Math.ceil(((first.getDay() + 6) % 7 + new Date(y, m + 1, 0).getDate()) / 7);
+    const from = key(first), to = key(new Date(y, m + 1, 0));
+    return step(`${EN[m]}' ${y}`) + `<section class="sec">${calendar(weekStart(first), weeks, m)}</section>${title('이 달의 일정', `<button data-a="day" data-v="${key(new Date()) >= from && key(new Date()) <= to ? key(new Date()) : from}">+ 추가</button>`)}${planRows(S.plans.filter(p => p.start <= to && p.end >= from).sort((a, b) => a.start.localeCompare(b.start)))}`;
   },
   week() {
     const s = weekStart(cursor);
-    let h = step(`${s.getMonth() + 1}월 ${s.getDate()}일 주`);
+    let h = step(`${EN[s.getMonth()]} ${s.getDate()}`);
     for (let i = 0; i < 7; i++) {
       const d = add(s, i), k = key(d), spent = sum(expensesOn(k));
-      h += `<section class="sec">${title(`<button data-a="day" data-v="${k}">${long(d)}</button>`, spent ? `<span class="badge">${won(spent)}</span>` : '')}
-      <button class="wide" data-a="day" data-v="${k}">${esc(S.events[k]) || '<span style="color:var(--mid)">일정</span>'}</button>${(S.todos[k] || []).map(t => `<div class="row"><span class="check${t.done ? ' on' : ''}">${t.done ? '✓' : ''}</span><span class="grow">${esc(t.t)}</span></div>`).join('')}</section>`;
+      h += `<section class="sec"><div class="head"><button data-a="day" data-v="${k}"><b>${long(d)}</b></button><span>${spent ? won(spent) : ''}</span></div>
+      ${plansOn(k).map(p => `<div class="row"><span class="bar" style="background:${COLORS[p.color] || COLORS[0]}"></span><span class="grow">${esc(p.title)}</span></div>`).join('')}${(S.todos[k] || []).map(t => `<div class="row"><span class="check${t.done ? ' on' : ''}">${t.done ? '✓' : ''}</span><span class="grow">${esc(t.t)}</span></div>`).join('')}</section>`;
     }
     return h;
   },
   todo() {
     const k = key(cursor);
-    return step(long(cursor)) + `<section class="sec">${title('투두')}${todos(k)}</section><section class="sec">${title('해빗 트래커')}${habitCards(k)}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></section>`;
+    return step(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec">${head('to do', long(cursor))}${todos(k)}</section><section class="sec">${head('habit')}${habitCards(k)}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></section>`;
   },
   money() {
     const k = key(cursor), y = cursor.getFullYear(), m = cursor.getMonth();
     let total = 0;
     for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) total += sum(expensesOn(key(new Date(y, m, n))));
-    return step(long(cursor)) + `<section class="sec">${title(`${m + 1}월 지출 (예정 포함)`, `<span>${won(total)}</span>`)}</section><section class="sec">${title('이 날의 지출', `<span>${won(sum(expensesOn(k)))}</span>`)}${expenseList(k)}${expenseForm(k)}</section>`;
+    return step(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec">${head('money', `${m + 1}월 <b>${won(total)}</b>`)}${title(long(cursor), `<span>${won(sum(expensesOn(k)))}</span>`).replace('class="title"', 'class="row"')}${expenseList(k)}${expenseForm(k)}</section>`;
   }
 };
 const TABS = [['home','홈'],['diary','일기'],['month','먼슬리'],['week','위클리'],['todo','투두·해빗'],['money','가계부']];
@@ -131,8 +152,8 @@ function showSheet(fn) { sheet = fn; $('#panel').innerHTML = fn(); $('#sheet').h
 function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; }
 function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 
-const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}<div class="add"><input data-i="events" data-d="${k}" placeholder="일정" value="${esc(S.events[k])}"></div>${title('투두')}${todos(k)}${title('일기')}${diaryBox(k)}`;
-const quickSheet = () => { const k = key(new Date()); return `${title('오늘에 추가', '<button data-a="close">닫기</button>')}${todos(k)}${title('습관')}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form>${title('지출')}${expenseForm(k)}`; };
+const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('diary')}<div class="sheetpad">${diaryBox(k)}</div>`;
+const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${expenseForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
   <div class="row">가나다라 마바사 오늘의 일기 123</div>
@@ -145,7 +166,7 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
 /* ---------- 글꼴 ---------- */
 let face = null;
 async function applyFont() {
-  document.documentElement.style.fontSize = 16 * S.scale + 'px';
+  document.documentElement.style.fontSize = 13.5 * S.scale + 'px';
   if (face) { document.fonts.delete(face); face = null; }
   document.body.style.removeProperty('--user');
   const blob = await DB.get('font');
@@ -269,9 +290,17 @@ async function importBackup(file) {
     }
     await DB.del('font');
     for (const [k, b] of blobs) await DB.set(k, b);
-    S = {...fresh(), ...data.state};
+    S = migrate(data.state);
     await save(); await applyFont(); closeSheet(); render();
   } catch { alert('백업 파일을 읽지 못했어요.'); }
+}
+
+function migrate(data) {
+  const next = {...fresh(), ...data};
+  for (const [k, t] of Object.entries(next.events || {})) next.plans.push({id:uid(), title:t, start:k, end:k, color:0});
+  delete next.events;
+  for (const [k, t] of Object.entries(next.highlight)) if (date(k).getDay() === 0) { next.highlight[key(add(date(k), 1))] ||= t; delete next.highlight[k]; }
+  return next;
 }
 
 /* ---------- 입력 ---------- */
@@ -282,6 +311,8 @@ const actions = {
     else cursor = add(cursor, tab === 'week' ? v * 7 : +v);
     openDay = null; render();
   },
+  today() { cursor = new Date(); openDay = null; render(); },
+  planDel(v) { S.plans = S.plans.filter(p => p.id !== v); save(); refresh(); },
   open(v) { openDay = v || null; render(); },
   day(v) { showSheet(daySheet(v)); },
   quick() { if (deco) setDeco(false); showSheet(quickSheet); },
@@ -319,6 +350,11 @@ document.addEventListener('submit', e => {
   const f = e.target, k = f.dataset.d, v = Object.fromEntries(new FormData(f));
   if (f.dataset.f === 'todo' && v.t.trim()) (S.todos[k] ||= []).push({id:uid(), t:v.t.trim(), done:false});
   if (f.dataset.f === 'habit' && v.t.trim()) S.habits.push({id:uid(), name:v.t.trim(), start:key(new Date()), marks:{}});
+  if (f.dataset.f === 'plan') {
+    if (!v.t.trim()) return;
+    const [start, end] = [v.start, v.end].sort();
+    S.plans.push({id:uid(), title:v.t.trim(), start, end, color:Number(v.color)});
+  }
   if (f.dataset.f === 'expense') {
     const amt = Number(v.amt.replace(/[^0-9]/g, ''));
     if (!amt) return;
@@ -329,7 +365,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => {
   const el = e.target, type = el.dataset.i;
   if (!type) return;
-  if (type === 'scale') { S.scale = el.value / 100; document.documentElement.style.fontSize = 16 * S.scale + 'px'; $('#pct').textContent = el.value + '%'; }
+  if (type === 'scale') { S.scale = el.value / 100; document.documentElement.style.fontSize = 13.5 * S.scale + 'px'; $('#pct').textContent = el.value + '%'; }
   else if (el.value) S[type][el.dataset.d] = el.value;
   else delete S[type][el.dataset.d];
   save();
@@ -349,7 +385,7 @@ addEventListener('resize', () => S.stickers.forEach(place));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); } });
 
 (async () => {
-  try { S = {...fresh(), ...(await DB.get('state'))}; }
+  try { S = migrate(await DB.get('state')); }
   catch { $('#view').textContent = '저장소를 열지 못했어요. 앱을 완전히 닫았다가 다시 열어 주세요.'; return; }
   await applyFont(); render();
   navigator.storage?.persist?.();
