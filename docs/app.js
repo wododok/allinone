@@ -23,7 +23,7 @@ const head = (t, r = '', link = '', scrollTo = '') => link
   ? `<button class="head tap" data-a="tab" data-v="${link}"${scrollTo ? ` data-s="${scrollTo}"` : ''}><h2>${t}</h2><span class="meta">${r}<i class="chev" aria-hidden="true">›</i></span></button>`
   : `<div class="head"><h2>${t}</h2><span class="meta">${r}</span></div>`;
 const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div>`;
-const topbar = (t, sub = '', withArrows = true) => `<div class="topbar"><button class="back" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}</div></div>`;
+const topbar = (t, sub = '', withArrows = true) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
 function calendar(start, weeks, month, max = 3) {
@@ -250,9 +250,9 @@ const textSheet = id => () => {
 
 /* ---------- 스티커 ---------- */
 async function drawStickers() {
-  const box = $('#stickers'), list = curList();
+  const box = $('#stickers'), scope = scopeKey(), list = curList();
   for (const s of list) if (s.text == null && !urls[s.id]) { const b = await DB.get('img:' + s.id); if (b) urls[s.id] = URL.createObjectURL(b); }
-  if (list !== curList()) return;
+  if (scope !== scopeKey()) return;
   box.innerHTML = list.map(s => `<div class="sticker${s.text != null ? ' word' : ''}${sel === s.id ? ' sel' : ''}" data-s="${esc(s.id)}">${s.text != null ? esc(s.text) : `<img src="${urls[s.id] || ''}" alt="스티커" draggable="false">`}</div>`).join('');
   list.forEach(place);
 }

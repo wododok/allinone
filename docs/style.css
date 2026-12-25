@@ -27,12 +27,12 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain}
 .title button,.muted{color:var(--sub);font-weight:400}
 /* 상단 바 */
 .topbar{display:flex;align-items:center;gap:2px;padding:2px var(--pad) 0;flex:none}
-.topbar .back{width:26px;height:44px;flex:none;text-align:left;font-size:1.7rem;font-weight:300;line-height:1;color:var(--sub)}
+.topbar .goback{width:32px;height:44px;flex:none;text-align:left;font-size:1.75rem;font-weight:300;line-height:1;color:var(--sub);margin-left:-8px}
 .topbar .tb{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:0 0 5px;border-bottom:1px solid var(--ink)}
 .topbar .tb h2{font-size:1.4rem;font-weight:900;letter-spacing:-.05em;line-height:1.15;white-space:nowrap}
 .topbar .tb small{color:var(--sub);font-size:.75rem;letter-spacing:.02em;font-weight:500;white-space:nowrap}
 .topbar .arrows{display:flex;margin-left:auto;flex:none}
-.topbar .arrows button{width:30px;height:30px;font-size:.95rem;color:var(--sub);line-height:1}
+.topbar .arrows button{width:34px;height:32px;font-size:1rem;color:var(--sub);line-height:1}
 .topbar .arrows button[data-a=today]{font-size:.7rem}
 /* 달력 */
 .dow,.days,.tapes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
