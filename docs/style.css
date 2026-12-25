@@ -1,4 +1,4 @@
-:root{--paper:#fff;--ink:#1a1a1a;--line:#ededed;--sub:#9a9a9a;--faint:#c9c9c9;--pad:26px}
+:root{--paper:#fff;--ink:#1a1a1a;--line:#ededed;--sub:#9a9a9a;--faint:#c9c9c9;--pad:22px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{font-size:13.5px;-webkit-text-size-adjust:100%}
 body{background:var(--paper);color:var(--ink);font-family:var(--user,-apple-system),-apple-system,'Apple SD Gothic Neo',sans-serif;overflow:hidden;letter-spacing:-.01em}
@@ -7,7 +7,7 @@ button{cursor:pointer}
 input,textarea,select{-webkit-appearance:none;appearance:none;min-width:0}
 ::placeholder{color:var(--faint)}
 [hidden]{display:none!important}
-#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);max-width:520px;margin:0 auto}
+#app{background-size:cover;background-position:center;position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);max-width:520px;margin:0 auto}
 header{display:flex;align-items:center;gap:18px;padding:0 var(--pad);height:48px;flex:none}
 header button{color:var(--sub);min-height:40px}
 header .logo{flex:1;text-align:left;font-size:2.4rem;font-weight:900;color:var(--ink);line-height:1}
@@ -18,15 +18,16 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain}
 nav{display:flex;padding:0 10px env(safe-area-inset-bottom);border-top:1px solid var(--line);flex:none}
 nav button{flex:1;height:48px;font-size:.8rem;color:var(--sub);white-space:nowrap}
 nav .on{color:var(--ink);font-weight:800}
-.sec{padding:26px var(--pad) 8px}
-.head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding-bottom:10px;margin-bottom:8px;border-bottom:1.5px solid var(--ink)}
-.head h2{font-size:1.9rem;font-weight:900;letter-spacing:-.05em;line-height:1.1}
+.sec{padding:14px var(--pad) 4px}
+.blank{height:150px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding-bottom:6px;margin-bottom:6px;border-bottom:1.5px solid var(--ink)}
+.head h2{font-size:1.3rem;font-weight:900;letter-spacing:-.05em;line-height:1.1}
 .head span{color:var(--sub);font-size:.85rem}
 .head span b{color:var(--ink);font-size:1.05rem}
-.title{display:flex;justify-content:space-between;align-items:center;padding:20px var(--pad) 6px;font-weight:800}
+.title{display:flex;justify-content:space-between;align-items:center;padding:12px var(--pad) 4px;font-weight:800}
 .title button,.muted{color:var(--sub);font-weight:400}
-.step{display:flex;justify-content:space-between;align-items:flex-end;padding:18px var(--pad) 0}
-.step h2{font-size:2.1rem;font-weight:900;letter-spacing:-.05em;line-height:1.1}
+.step{display:flex;justify-content:space-between;align-items:flex-end;padding:10px var(--pad) 0}
+.step h2{font-size:1.5rem;font-weight:900;letter-spacing:-.05em;line-height:1.1}
 .step div{display:flex;border-bottom:1.5px solid var(--ink)}
 .step button{width:34px;height:32px;color:var(--sub)}
 /* 달력 */
@@ -34,21 +35,27 @@ nav .on{color:var(--ink);font-weight:800}
 .dow{color:var(--sub);font-size:.65rem;font-weight:700;letter-spacing:.08em;padding:4px 0 8px}
 .dow span{padding-left:7px}
 .week{position:relative}
-.day{height:74px;display:flex;align-items:flex-start;gap:3px;padding:7px 0 0 7px;border-top:1.5px solid var(--ink);border-right:1px solid var(--line);font-size:.85rem}
+.day{height:80px;display:flex;align-items:flex-start;gap:3px;padding:7px 0 0 7px;border-top:1.5px solid var(--ink);border-right:1px solid var(--line);font-size:.85rem}
 .day:nth-child(7){border-right:0}
 .day.out{color:var(--faint);border-top-color:var(--line)}
 .day.today b{background:var(--ink);color:#fff;border-radius:99px;padding:1px 5px;margin:-1px 0 0 -5px}
 .day b{font-weight:400}
 .day .dot{width:3px;height:3px;border-radius:9px;background:var(--ink);margin-top:3px}
-.tapes{position:absolute;left:0;right:0;top:29px;grid-auto-rows:12px;row-gap:2px;pointer-events:none}
-.tape{font-size:.62rem;line-height:12px;padding-left:5px;white-space:nowrap;overflow:hidden;color:#333}
+.tapes{position:absolute;left:0;right:0;top:29px;grid-auto-rows:14px;row-gap:2px;pointer-events:none}
+.tape{display:block;pointer-events:auto;text-align:left;height:14px;min-width:0;font-size:.65rem;line-height:14px;padding-left:5px;white-space:nowrap;overflow:hidden;color:#333}
 .more{font-size:.55rem;color:var(--sub);padding-left:7px;line-height:10px}
 .compact .day{height:66px}
+body.month #page{height:100%;padding-bottom:0}
+body.month #view{height:100%;display:flex;flex-direction:column}
+.sec.full{flex:1;display:flex;flex-direction:column;padding-bottom:0}
+.full .week{flex:1;min-height:76px;display:flex;flex-direction:column}
+.full .days{flex:1}
+.full .day{height:auto}
 /* 목록 */
 .quote{width:100%;min-height:96px;resize:none;line-height:2;font-size:1.05rem;display:block}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;padding:0 var(--pad)}
 .cols .sec{padding-inline:0}
-.cols .head h2{font-size:1.4rem}
+.cols .head h2{font-size:1.15rem}
 .row{display:flex;align-items:center;gap:9px;min-height:36px;padding:4px 0;width:100%;text-align:left}
 .pad{padding-inline:var(--pad)}
 .grow{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left}
@@ -90,6 +97,8 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .expense button,.plan button.ok{font-weight:800;height:32px}
 .plan{display:flex;flex-wrap:wrap;gap:8px 12px;padding:4px var(--pad) 8px;align-items:center}
 .plan input[name=t]{flex:1 1 100%;height:32px;border-bottom:1px solid var(--line)}
+.plan textarea{flex:1 1 100%;resize:none;border-bottom:1px solid var(--line);line-height:1.7}
+.plan button.ok{margin-left:auto}
 .plan input[type=date]{flex:1 1 40%;height:32px;border-bottom:1px solid var(--line);text-align:left}
 .swatches{display:flex;gap:8px;flex:1}
 .swatches input{width:22px;height:14px}
@@ -97,6 +106,14 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .bar{width:18px;height:10px;flex:none}
 #stickers{position:absolute;inset:0;pointer-events:none;z-index:2}
 .sticker{position:absolute;transform-origin:center}
+.sticker.word{white-space:pre;text-align:center;line-height:1.4;padding:.2em .35em}
+#pop{position:fixed;z-index:4;width:200px;padding:18px 14px 8px;background:rgba(255,247,184,.88);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);box-shadow:0 6px 16px rgba(0,0,0,.12);overflow-wrap:anywhere}
+#pop i{position:absolute;top:-6px;left:50%;width:64px;height:14px;margin-left:-32px;opacity:.85;transform:rotate(-3deg)}
+#pop b,#pop small{display:block}
+#pop small{color:#777;font-size:.75rem}
+#pop p{margin-top:8px;white-space:pre-wrap;line-height:1.6;max-height:30dvh;overflow-y:auto}
+#pop div{display:flex;justify-content:flex-end;gap:14px;margin-top:6px}
+#pop button{font-size:.8rem;color:#777;min-height:28px}
 .sticker img{display:block;width:100%;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body.deco #page{touch-action:none;user-select:none;-webkit-user-select:none}
 body.deco #view{pointer-events:none}
@@ -104,7 +121,7 @@ body.deco .sticker{pointer-events:auto;outline:1px dashed var(--faint)}
 body.deco .sticker.sel{outline:1px dashed var(--ink)}
 body.deco nav{display:none}
 #decoBar{border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-wrap:wrap}
-#decoBar button{flex:1;height:48px;font-size:.85rem;white-space:nowrap}
+#decoBar button{flex:1 0 20%;height:48px;font-size:.85rem;white-space:nowrap}
 #sheet{position:fixed;inset:0;z-index:5}
 .back{position:absolute;inset:0;background:rgba(0,0,0,.25)}
 .panel{position:absolute;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;max-height:82dvh;overflow-y:auto;background:var(--paper);border-top:1.5px solid var(--ink);padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
