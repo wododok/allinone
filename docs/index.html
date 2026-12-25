@@ -9,19 +9,18 @@
 <title>.</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div id="app">
   <header>
-    <button class="logo" data-a="tab" data-v="home">.</button>
+    <button class="logo" data-a="tab" data-v="home" aria-label="홈">.</button>
     <button data-a="deco" id="decoBtn">다꾸</button>
     <button data-a="settings">설정</button>
     <button data-a="quick" class="plus" aria-label="추가">+</button>
   </header>
   <main id="main"><div id="page"><div id="view"></div><div id="stickers"></div></div></main>
   <div id="decoBar" hidden></div>
-  <nav id="nav"></nav>
 </div>
 <div id="sheet" hidden><div class="back" data-a="close"></div><div class="panel" id="panel"></div></div>
 <div id="pop" hidden></div>
@@ -30,6 +29,6 @@
 <input type="file" id="fFont" accept=".ttf,.otf" hidden>
 <input type="file" id="fBackup" accept=".json,application/json" hidden>
 <script src="db.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

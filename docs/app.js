@@ -7,11 +7,11 @@ const add = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const weekStart = d => add(d, -((d.getDay() + 6) % 7)); // 월요일 시작
 const DOW = '일월화수목금토';
 const EN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const INKS = ['#1a1a1a','#ffffff','#8d8d8d','#c2708f','#5573a8','#6f8f5f'];
+const INKS = ['#1E1E1E','#ffffff','#8d8d8d','#c2708f','#5573a8','#6f8f5f'];
 const COLORS = ['#cbb8ce','#f4eca8','#cdf0a8','#9db1da','#f29bd2','#cddadb','#dfd9c6'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
-const fresh = () => ({diary:{}, plans:[], todos:{}, habits:[], expenses:[], highlight:{}, stickers:[], scale:1, dim:50, fontName:''});
+const fresh = () => ({diary:{}, plans:[], todos:{}, habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, scale:1, dim:50, fontName:''});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 const urls = {};
@@ -19,8 +19,11 @@ const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어�
 
 /* ---------- 조각 ---------- */
 const title = (t, r = '') => `<div class="title"><span>${t}</span>${r}</div>`;
-const head = (t, r = '') => `<div class="head"><h2>${t}</h2><span>${r}</span></div>`;
-const step = label => `<div class="step"><h2>${label}</h2><div><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div></div>`;
+const head = (t, r = '', link = '', scrollTo = '') => link
+  ? `<button class="head tap" data-a="tab" data-v="${link}"${scrollTo ? ` data-s="${scrollTo}"` : ''}><h2>${t}</h2><span class="meta">${r}<i class="chev" aria-hidden="true">›</i></span></button>`
+  : `<div class="head"><h2>${t}</h2><span class="meta">${r}</span></div>`;
+const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div>`;
+const topbar = (t, sub = '', withArrows = true) => `<div class="topbar"><button class="back" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
 function calendar(start, weeks, month, max = 3) {
@@ -96,59 +99,67 @@ const long = d => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})
 const views = {
   home() {
     const now = new Date(), k = key(now), list = S.todos[k] || [];
-    return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks')}${calendar(weekStart(now), 2)}</section>
+    return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2)}</section>
     <section class="blank"></section>
-    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`)}${todos(k)}</section><section class="sec">${head('habit')}${habitsSmall(k)}</section></div>
-    <section class="sec">${head('diary', long(now))}${diaryBox(k)}</section>
-    <section class="sec">${head('money', `<b>${won(sum(expensesOn(k)))}</b>`)}${expenseList(k)}${expenseForm(k)}</section>`;
+    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo', 'todoSec')}${todos(k)}</section><section class="sec">${head('habit', '', 'todo', 'habitSec')}${habitsSmall(k)}</section></div>
+    <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
+    <section class="sec">${head('money', `<b>${won(sum(expensesOn(k)))}</b>`, 'money')}${expenseList(k)}${expenseForm(k)}</section>`;
   },
   diary() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), today = key(new Date());
-    let h = step(`${EN[m]}' ${y}`);
+    let h = topbar(`${EN[m]}' ${y}`) + '<div class="stack">';
     for (let n = new Date(y, m + 1, 0).getDate(); n > 0; n--) {
       const d = new Date(y, m, n), k = key(d), t = S.diary[k];
       if (k > today) continue;
-      const stamp = `<span class="date"><b>${n}</b><small>${DOW[d.getDay()]}</small></span>`;
-      if (openDay === k) h += `<div class="entry open">${stamp}<div class="grow">${diaryBox(k)}<button class="muted" data-a="open" data-v="">접기</button></div></div>`;
-      else if (t) h += `<button class="entry" data-a="open" data-v="${k}">${stamp}<span class="text">${esc(t)}</span></button>`;
-      else h += `<button class="entry empty" data-a="open" data-v="${k}" aria-label="${n}일 일기 쓰기"><span class="dot"></span></button>`;
+      const dateBtn = `<button class="date" data-a="dayPage" data-v="${k}" aria-label="${long(d)} 하루 일기 열기"><b>${n}</b><small>${DOW[d.getDay()]}</small></button>`;
+      if (openDay === k) h += `<div class="entry open">${dateBtn}<div class="grow">${diaryBox(k)}<button class="muted" data-a="open" data-v="">접기</button></div></div>`;
+      else if (t) h += `<div class="entry">${dateBtn}<button class="text" data-a="open" data-v="${k}"><span>${esc(t)}</span></button></div>`;
+      else h += `<div class="entry empty"><button class="stamp" data-a="dayPage" data-v="${k}" aria-label="${long(d)} 하루 일기 열기">${pad(m + 1)}.${pad(n)} <small>${DOW[d.getDay()]}</small></button><button class="write" data-a="open" data-v="${k}" aria-label="${long(d)} 일기 쓰기"></button></div>`;
     }
-    return h;
+    return h + '</div>';
+  },
+  day() {
+    const d = cursor, k = key(d);
+    return topbar(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, `${DOW[d.getDay()]}요일 · ${d.getFullYear()}`) + `<section class="sec daypage"><textarea class="diary full" data-i="diary" data-d="${k}" placeholder="오늘은…" aria-label="${long(d)} 일기">${esc(S.diary[k])}</textarea></section>`;
   },
   month() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1);
     const weeks = Math.ceil(((first.getDay() + 6) % 7 + new Date(y, m + 1, 0).getDate()) / 7);
-    return step(`${EN[m]}' ${y}`) + `<section class="sec full">${calendar(weekStart(first), weeks, m, weeks > 5 ? 3 : 4)}</section>`;
-  },
-  week() {
-    const s = weekStart(cursor);
-    let h = step(`${EN[s.getMonth()]} ${s.getDate()}`);
-    for (let i = 0; i < 7; i++) {
-      const d = add(s, i), k = key(d), spent = sum(expensesOn(k));
-      h += `<section class="sec"><div class="head"><button data-a="day" data-v="${k}"><b>${long(d)}</b></button><span>${spent ? won(spent) : ''}</span></div>
-      ${plansOn(k).map(p => `<div class="row"><span class="bar" style="background:${COLORS[p.color] || COLORS[0]}"></span><span class="grow">${esc(p.title)}${p.memo ? `<small>${esc(p.memo)}</small>` : ''}</span></div>`).join('')}${(S.todos[k] || []).map(t => `<div class="row"><span class="check${t.done ? ' on' : ''}">${t.done ? '✓' : ''}</span><span class="grow">${esc(t.t)}</span></div>`).join('')}</section>`;
-    }
-    return h;
+    const cnt = Object.keys(S.diary).filter(k => k.startsWith(`${y}-${pad(m + 1)}-`) && S.diary[k]).length;
+    return topbar(`${EN[m]}' ${y}`, cnt ? `${cnt}일 기록` : '') + `<section class="sec full">${calendar(weekStart(first), weeks, m, weeks > 5 ? 3 : 4)}</section>`;
   },
   todo() {
     const k = key(cursor);
-    return step(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec">${head('to do', long(cursor))}${todos(k)}</section><section class="sec">${head('habit')}${habitCards(k)}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></section>`;
+    return topbar(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec" id="todoSec">${head('to do', long(cursor))}${todos(k)}</section><section class="sec" id="habitSec">${head('habit')}${habitCards(k)}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></section>`;
   },
   money() {
     const k = key(cursor), y = cursor.getFullYear(), m = cursor.getMonth();
     let total = 0;
     for (let n = 1; n <= new Date(y, m + 1, 0).getDate(); n++) total += sum(expensesOn(key(new Date(y, m, n))));
-    return step(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec">${head('money', `${m + 1}월 <b>${won(total)}</b>`)}${title(long(cursor), `<span>${won(sum(expensesOn(k)))}</span>`).replace('class="title"', 'class="row"')}${expenseList(k)}${expenseForm(k)}</section>`;
+    return topbar(`${EN[m]} ${cursor.getDate()}`) + `<section class="sec">${head('money', `${m + 1}월 <b>${won(total)}</b>`)}<div class="row"><span class="grow">${long(cursor)}</span><span class="money">${won(sum(expensesOn(k)))}</span></div>${expenseList(k)}${expenseForm(k)}</section>`;
   }
 };
-const TABS = [['home','홈'],['diary','일기'],['month','먼슬리'],['week','위클리'],['todo','투두·해빗'],['money','가계부']];
+
+/* ---------- 다꾸 스코프 (홈/먼슬리/하루일기/일기목록/투두/가계부) ---------- */
+function scopeKey() {
+  if (tab === 'month') return `month:${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`;
+  if (tab === 'day') return `diary:${key(cursor)}`;
+  if (tab === 'diary') return 'diary-list';
+  if (tab === 'todo') return 'todo';
+  if (tab === 'money') return 'money';
+  return 'home';
+}
+const curList = () => tab === 'home' ? S.stickers : (S.decos[scopeKey()] || []);
+const curListW = () => tab === 'home' ? S.stickers : (S.decos[scopeKey()] ||= []);
+const allStickers = () => [...S.stickers, ...Object.values(S.decos || {}).flat()];
 
 function render() {
   hidePop();
+  const v = $('#view');
+  v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
   shownDay = key(new Date());
-  $('#view').innerHTML = views[tab]();
-  $('#nav').innerHTML = TABS.map(([v, l]) => `<button class="${v === tab ? 'on' : ''}" data-a="tab" data-v="${v}">${l}</button>`).join('');
+  v.innerHTML = views[tab]();
   drawStickers();
 }
 
@@ -197,7 +208,7 @@ async function applyBg() {
   paintBg();
 }
 function paintBg() {
-  const veil = `rgba(255,255,255,${S.dim / 100})`;
+  const veil = `rgba(248,247,243,${S.dim / 100})`;
   $('#app').style.backgroundImage = bgUrl ? `linear-gradient(${veil},${veil}),url("${bgUrl}")` : '';
 }
 async function shrink(file, max, type) {
@@ -233,18 +244,17 @@ $('#main').addEventListener('scroll', hidePop);
 
 /* ---------- 글자 스티커 ---------- */
 const textSheet = id => () => {
-  const s = S.stickers.find(x => x.id === id);
+  const s = curList().find(x => x.id === id);
   return `${title('글자', '<button data-a="close">닫기</button>')}<form class="plan" data-f="text"><input type="hidden" name="id" value="${esc(id)}"><textarea name="t" rows="3" placeholder="붙일 글자를 써 주세요">${esc(s?.text)}</textarea><button class="ok">${s ? '저장' : '붙이기'}</button></form>`;
 };
 
 /* ---------- 스티커 ---------- */
 async function drawStickers() {
-  const box = $('#stickers');
-  if (tab !== 'home') { box.innerHTML = ''; return; }
-  for (const s of S.stickers) if (s.text == null && !urls[s.id]) { const b = await DB.get('img:' + s.id); if (b) urls[s.id] = URL.createObjectURL(b); }
-  if (tab !== 'home') return;
-  box.innerHTML = S.stickers.map(s => `<div class="sticker${s.text != null ? ' word' : ''}${sel === s.id ? ' sel' : ''}" data-s="${esc(s.id)}">${s.text != null ? esc(s.text) : `<img src="${urls[s.id] || ''}" alt="스티커" draggable="false">`}</div>`).join('');
-  S.stickers.forEach(place);
+  const box = $('#stickers'), list = curList();
+  for (const s of list) if (s.text == null && !urls[s.id]) { const b = await DB.get('img:' + s.id); if (b) urls[s.id] = URL.createObjectURL(b); }
+  if (list !== curList()) return;
+  box.innerHTML = list.map(s => `<div class="sticker${s.text != null ? ' word' : ''}${sel === s.id ? ' sel' : ''}" data-s="${esc(s.id)}">${s.text != null ? esc(s.text) : `<img src="${urls[s.id] || ''}" alt="스티커" draggable="false">`}</div>`).join('');
+  list.forEach(place);
 }
 function place(s) {
   const el = [...document.querySelectorAll('.sticker')].find(e => e.dataset.s === s.id);
@@ -258,7 +268,7 @@ async function addSticker(file) {
   if (!img) return alert('이미지를 읽지 못했어요.');
   const id = uid(), m = $('#main'), W = $('#page').clientWidth;
   await DB.set('img:' + id, img.blob);
-  S.stickers.push({id, x:.5, y:m.scrollTop + m.clientHeight / 2, w:Math.min(.4, img.width / W), r:0});
+  curListW().push({id, x:.5, y:m.scrollTop + m.clientHeight / 2, w:Math.min(.4, img.width / W), r:0});
   sel = id; save(); decoBar(); drawStickers();
 }
 async function paste() {
@@ -272,21 +282,21 @@ async function paste() {
 }
 function decoBar() {
   $('#decoBar').hidden = !deco;
-  const word = S.stickers.find(s => s.id === sel)?.text != null;
+  const word = curList().find(s => s.id === sel)?.text != null;
   $('#decoBar').innerHTML = `<button data-a="paste">붙여넣기</button><button data-a="file">사진</button><button data-a="newText">글자</button>${word ? '<button data-a="editText">글 수정</button><button data-a="ink">글자색</button>' : ''}${sel ? '<button data-a="front">앞으로</button><button data-a="backward">뒤로</button><button data-a="stickerDel">삭제</button>' : ''}<button data-a="deco">완료</button>`;
 }
 function setDeco(on) {
   deco = on; sel = null;
   document.body.classList.toggle('deco', on);
   $('#decoBtn').classList.toggle('on', on);
-  if (on) { tab = 'home'; document.activeElement?.blur(); }
+  if (on) document.activeElement?.blur();
   decoBar(); render();
 }
 // 한 손가락: 스티커 이동(빈 곳은 스크롤), 두 손가락: 선택한 스티커 확대·회전
 const fingers = new Map();
 let gesture = null;
 function begin() {
-  const p = [...fingers.values()], s = S.stickers.find(x => x.id === sel);
+  const p = [...fingers.values()], s = curList().find(x => x.id === sel);
   if (p.length >= 2 && s) gesture = {type:'pinch', s, d:Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) || 1, a:Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x), w:s.w, r:s.r};
   else if (p.length === 1 && p[0].id && s) gesture = {type:'drag', s, px:p[0].x, py:p[0].y, x:s.x, y:s.y, scroll:$('#main').scrollTop};
   else if (p.length === 1) gesture = {type:'scroll', py:p[0].y, scroll:$('#main').scrollTop};
@@ -308,7 +318,7 @@ addEventListener('pointermove', e => {
   if (g.type === 'scroll') $('#main').scrollTop = g.scroll - (p[0].y - g.py);
   else if (g.type === 'drag') {
     g.s.x = Math.min(1, Math.max(0, g.x + (p[0].x - g.px) / W));
-    g.s.y = Math.max(0, Math.min($('#view').offsetHeight, g.y + p[0].y - g.py));
+    g.s.y = Math.max(0, Math.min($('#page').offsetHeight, g.y + p[0].y - g.py));
     place(g.s);
   } else if (p.length >= 2) {
     const word = g.s.text != null;
@@ -322,11 +332,69 @@ addEventListener('pointerup', end);
 addEventListener('pointercancel', end);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+/* ---------- 먼슬리 스와이프 ---------- */
+let sw = null, slideTimer = 0;
+const canSwipe = () => tab === 'month' && !deco && $('#sheet').hidden;
+function resetView() {
+  const v = $('#view');
+  v.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+  v.style.transform = ''; v.style.opacity = '';
+  setTimeout(() => { v.style.transition = ''; }, 220);
+}
+function slideMonth(dir) {
+  if (!canSwipe()) return;
+  const v = $('#view'), W = $('#page').clientWidth;
+  v.style.transition = 'transform .15s ease-in, opacity .15s ease-in';
+  v.style.transform = `translateX(${-dir * W}px)`;
+  v.style.opacity = '0';
+  clearTimeout(slideTimer);
+  slideTimer = setTimeout(() => {
+    slideTimer = 0;
+    actions.move(dir);
+    v.style.transition = 'none';
+    v.style.transform = `translateX(${dir * W * .7}px)`;
+    v.style.opacity = '0';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      v.style.transition = 'transform .2s ease-out, opacity .2s ease-out';
+      v.style.transform = '';
+      v.style.opacity = '';
+      setTimeout(() => { v.style.transition = ''; }, 240);
+    }));
+  }, 150);
+}
+$('#page').addEventListener('touchstart', e => {
+  if (!canSwipe() || e.touches.length !== 1) { sw = null; return; }
+  const t = e.touches[0];
+  sw = {x:t.clientX, y:t.clientY, dx:0, axis:null};
+}, {passive:true});
+$('#page').addEventListener('touchmove', e => {
+  if (!sw || e.touches.length !== 1) return;
+  const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (!sw.axis) {
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    sw.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    if (sw.axis === 'x') { hidePop(); $('#view').style.transition = 'none'; }
+  }
+  if (sw.axis !== 'x') return;
+  sw.dx = dx;
+  const W = $('#page').clientWidth, x = Math.max(-W, Math.min(W, dx));
+  $('#view').style.transform = `translateX(${x * .6}px)`;
+  $('#view').style.opacity = String(Math.max(.6, 1 - Math.abs(x) / W * .45));
+}, {passive:true});
+$('#page').addEventListener('touchend', () => {
+  const s = sw; sw = null;
+  if (!s || s.axis !== 'x') return;
+  const W = $('#page').clientWidth;
+  if (canSwipe() && Math.abs(s.dx) > Math.min(64, W * .16)) slideMonth(s.dx < 0 ? 1 : -1);
+  else resetView();
+}, {passive:true});
+$('#page').addEventListener('touchcancel', () => { if (sw?.axis === 'x') resetView(); sw = null; }, {passive:true});
+
 /* ---------- 백업 ---------- */
 const toData = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
 async function exportBackup() {
   const files = {};
-  for (const k of [...S.stickers.map(s => 'img:' + s.id), 'font', 'bg']) { const b = await DB.get(k); if (b) files[k] = await toData(b); }
+  for (const k of [...new Set([...allStickers().map(s => 'img:' + s.id), 'font', 'bg'])]) { const b = await DB.get(k); if (b) files[k] = await toData(b); }
   const file = new File([JSON.stringify({app:'dot-diary', state:S, files})], `diary-${key(new Date())}.json`, {type:'application/json'});
   if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
@@ -350,9 +418,11 @@ async function importBackup(file) {
 
 function migrate(data) {
   const next = {...fresh(), ...data};
+  next.decos = next.decos || {};
+  next.stickers = next.stickers || [];
   for (const [k, t] of Object.entries(next.events || {})) next.plans.push({id:uid(), title:t, start:k, end:k, color:0});
   delete next.events;
-  for (const [k, t] of Object.entries(next.highlight)) if (date(k).getDay() === 0) { next.highlight[key(add(date(k), 1))] ||= t; delete next.highlight[k]; }
+  for (const [k, t] of Object.entries(next.highlight || {})) if (date(k).getDay() === 0) { next.highlight[key(add(date(k), 1))] ||= t; delete next.highlight[k]; }
   const wk = key(weekStart(new Date()));
   if (next.highlight[wk]) {
     next.stickers.push({id:uid(), text:next.highlight[wk], x:.5, y:280, w:.045, r:0, ink:0});
@@ -363,10 +433,27 @@ function migrate(data) {
 
 /* ---------- 입력 ---------- */
 const actions = {
-  tab(v) { if (deco) setDeco(false); tab = v; cursor = new Date(); openDay = null; render(); $('#main').scrollTop = 0; },
+  tab(v, el) {
+    if (deco) setDeco(false);
+    tab = v; cursor = new Date(); openDay = null; render();
+    const m = $('#main'); m.scrollTop = 0;
+    const s = el?.dataset.s;
+    if (s) requestAnimationFrame(() => document.getElementById(s)?.scrollIntoView({block:'start', behavior:'smooth'}));
+  },
+  back() {
+    if (deco) setDeco(false);
+    if (tab === 'day') { cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1); tab = 'diary'; }
+    else tab = 'home';
+    openDay = null; render(); $('#main').scrollTop = 0;
+  },
+  dayPage(v) {
+    if (deco) setDeco(false);
+    cursor = date(v); openDay = null; tab = 'day'; render(); $('#main').scrollTop = 0;
+  },
   move(v) {
-    if (tab === 'diary' || tab === 'month') cursor = new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1);
-    else cursor = add(cursor, tab === 'week' ? v * 7 : +v);
+    if (slideTimer) { clearTimeout(slideTimer); slideTimer = 0; }
+    if (tab === 'month' || tab === 'diary') cursor = new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1);
+    else cursor = add(cursor, +v);
     openDay = null; render();
   },
   today() { cursor = new Date(); openDay = null; render(); },
@@ -375,10 +462,10 @@ const actions = {
   planDel(v) { S.plans = S.plans.filter(p => p.id !== v); save(); hidePop(); refresh(); },
   newText() { showSheet(textSheet(uid())); },
   editText() { showSheet(textSheet(sel)); },
-  ink() { const s = S.stickers.find(x => x.id === sel); s.ink = ((s.ink || 0) + 1) % INKS.length; save(); place(s); },
+  ink() { const s = curList().find(x => x.id === sel); if (!s) return; s.ink = ((s.ink || 0) + 1) % INKS.length; save(); place(s); },
   pickBg() { $('#fBg').click(); },
   async noBg() { await DB.del('bg'); await applyBg(); },
-  open(v) { openDay = v || null; render(); },
+  open(v) { openDay = v || null; render(); if (openDay) document.querySelector('.entry.open')?.scrollIntoView({block:'nearest'}); },
   day(v) { showSheet(daySheet(v)); },
   quick() { if (deco) setDeco(false); showSheet(quickSheet); },
   settings() { if (deco) setDeco(false); showSheet(settingsSheet); },
@@ -396,7 +483,14 @@ const actions = {
   expenseDel(v) { S.expenses = S.expenses.filter(x => x.id !== v); save(); closeSheet(); render(); },
   deco() { closeSheet(); setDeco(!deco); },
   paste, file() { $('#fImg').click(); },
-  async stickerDel() { S.stickers = S.stickers.filter(s => s.id !== sel); await DB.del('img:' + sel); URL.revokeObjectURL(urls[sel]); delete urls[sel]; sel = null; save(); decoBar(); drawStickers(); },
+  async stickerDel() {
+    const id = sel; if (!id) return;
+    const rest = curList().filter(s => s.id !== id);
+    if (tab === 'home') S.stickers = rest; else S.decos[scopeKey()] = rest;
+    await DB.del('img:' + id);
+    if (urls[id]) { URL.revokeObjectURL(urls[id]); delete urls[id]; }
+    sel = null; save(); decoBar(); drawStickers();
+  },
   front() { order(1); }, backward() { order(-1); },
   pickFont() { $('#fFont').click(); },
   async noFont() { await DB.del('font'); S.fontName = ''; save(); await applyFont(); refresh(); },
@@ -404,9 +498,11 @@ const actions = {
   import() { $('#fBackup').click(); }
 };
 function order(dir) {
-  const i = S.stickers.findIndex(s => s.id === sel), j = i + dir;
-  if (i < 0 || j < 0 || j >= S.stickers.length) return;
-  [S.stickers[i], S.stickers[j]] = [S.stickers[j], S.stickers[i]];
+  const list = tab === 'home' ? S.stickers : S.decos[scopeKey()];
+  if (!list) return;
+  const i = list.findIndex(s => s.id === sel), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
   save(); drawStickers();
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) actions[el.dataset.a](el.dataset.v, el); });
@@ -424,10 +520,10 @@ document.addEventListener('submit', e => {
     S.plans.push({id:uid(), ...next});
   }
   if (f.dataset.f === 'text') {
-    const old = S.stickers.find(x => x.id === v.id), m = $('#main');
+    const old = curList().find(x => x.id === v.id), m = $('#main');
     if (!v.t.trim()) return;
     if (old) old.text = v.t.trim();
-    else S.stickers.push({id:v.id, text:v.t.trim(), x:.5, y:m.scrollTop + m.clientHeight / 2, w:.045, r:0, ink:0});
+    else curListW().push({id:v.id, text:v.t.trim(), x:.5, y:m.scrollTop + m.clientHeight / 2, w:.045, r:0, ink:0});
     sel = v.id; save(); closeSheet(); decoBar(); drawStickers(); return;
   }
   if (f.dataset.f === 'expense') {
@@ -465,7 +561,7 @@ $('#fFont').onchange = async e => {
   else { if (old) await DB.set('font', old); else await DB.del('font'); await applyFont(); alert('글꼴 파일을 읽지 못했어요.'); }
   refresh();
 };
-addEventListener('resize', () => S.stickers.forEach(place));
+addEventListener('resize', () => curList().forEach(place));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); } });
 
 (async () => {
