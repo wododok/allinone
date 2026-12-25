@@ -1,0 +1,11 @@
+name: Dakku
+options: {bundleIdPrefix: com.mydiary, deploymentTarget: {iOS: "17.0"}}
+targets:
+  Dakku:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings: {TARGETED_DEVICE_FAMILY: "1"}
+    info:
+      path: Info.plist
+      properties: {CFBundleDisplayName: ".", UILaunchScreen: {}, CFBundleDevelopmentRegion: ko}

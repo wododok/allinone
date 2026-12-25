@@ -1,0 +1,41 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen
+      - run: xcodebuild -project Dakku.xcodeproj -target Dakku -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/out" build
+      - name: package
+        run: |
+          PLIST=out/Release-iphoneos/Dakku.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.0.$GITHUB_RUN_NUMBER" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ." "$PLIST"
+          mkdir Payload && cp -R out/Release-iphoneos/Dakku.app Payload/ && zip -r Dakku.ipa Payload
+      - name: source
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          repo = os.environ["GITHUB_REPOSITORY"]
+          n = os.environ["GITHUB_RUN_NUMBER"]
+          app = {"name": ".", "bundleIdentifier": "com.mydiary.Dakku", "developerName": "me",
+                 "localizedDescription": "다꾸일기", "iconURL": "https://github.com/%s.png" % repo.split("/")[0],
+                 "appPermissions": {"entitlements": [], "privacy": {}},
+                 "versions": [{"version": "1.0." + n, "buildVersion": n,
+                   "date": datetime.date.today().isoformat(), "size": os.path.getsize("Dakku.ipa"), "minOSVersion": "17.0",
+                   "downloadURL": "https://github.com/%s/releases/download/latest/Dakku.ipa" % repo}]}
+          json.dump({"name": "다꾸일기", "identifier": "com.mydiary.source", "apps": [app]}, open("apps.json", "w"), ensure_ascii=False)
+          PY
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Dakku.ipa apps.json --title latest --notes "build $GITHUB_RUN_NUMBER" --latest --target "$GITHUB_SHA"
