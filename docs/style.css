@@ -186,7 +186,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .hctt{flex:1;min-width:0}
 .hctt b{display:block;font-size:.98rem;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hctt small{display:block;color:var(--sub);font-size:.66rem;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hcmore{width:28px;height:28px;color:var(--faint);font-size:1.05rem;flex:none;padding:0}
+.hcmore{width:28px;height:28px;color:var(--sub);font-size:1.15rem;line-height:1;flex:none;padding:0}
 .hcb{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
 .hb{font-size:.66rem;color:var(--sub);background:#EFECE4;border-radius:99px;padding:3px 8px;white-space:nowrap;line-height:1.35}
 .hb b{color:var(--ink);font-weight:800}
@@ -317,7 +317,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tcat-head .cdot{width:8px;height:8px;border-radius:99px;flex:none}
 .tcat-head b{font-size:.88rem;font-weight:800;letter-spacing:-.02em}
 .tcat-head small{color:var(--faint);font-size:.64rem;font-variant-numeric:tabular-nums}
-.tcat-more{color:var(--faint);width:26px;height:26px;font-size:.9rem;margin-left:auto;padding:0}
+.tcat-more{color:var(--sub);width:26px;height:26px;font-size:1.05rem;line-height:1;margin-left:auto;padding:0}
 .tcat-plus{width:28px;height:28px;border-radius:99px;border:1px solid var(--line);font-size:1rem;line-height:1;color:var(--sub);flex:none;padding:0}
 .tadd{display:flex;align-items:center;gap:8px;padding:6px 0 4px}
 .tadd input{flex:1;height:34px;border-bottom:1px solid var(--ink);font-size:.83rem}
@@ -328,7 +328,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tcheck.on{background:var(--ink);color:#fff}
 .trow .tgrow{flex:1;min-width:0;font-size:.84rem;overflow-wrap:anywhere;line-height:1.4}
 .trow.done .tgrow{color:var(--faint);text-decoration:line-through}
-.tmore{color:var(--faint);width:26px;height:28px;font-size:.9rem;flex:none;padding:0}
+.tmore{color:var(--sub);width:26px;height:28px;font-size:1.15rem;line-height:1;flex:none;padding:0}
 .tempty-row{color:var(--faint);font-size:.7rem;padding:4px 0 8px}
 .tcatAdd{display:block;width:calc(100% - var(--pad) * 2);margin:6px var(--pad) 12px;min-height:42px;border:1px dashed var(--faint);border-radius:12px;color:var(--sub);font-size:.76rem;font-weight:600}
 .tmenu{padding:4px 0 8px}
