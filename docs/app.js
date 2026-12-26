@@ -855,6 +855,7 @@ function paintBg() {
   app.style.setProperty('--bg-img', `linear-gradient(${veil},${veil}),url("${bgUrl}")`);
   app.style.setProperty('--bg-blur', mode === 'blur' ? bgBlurOf() + 'px' : '0px');
   app.style.setProperty('--card-a', (alpha / 100).toFixed(2));
+  app.style.setProperty('--card-a-soft', (alpha / 100 * .72).toFixed(2));
   app.style.setProperty('--card-blur', '8px');
 }
 const bgModeOf = () => (['card', 'blur', 'full'].includes(S.bgMode) ? S.bgMode : 'card');

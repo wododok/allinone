@@ -767,3 +767,6 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 .full .ev.arrow b{font-size:.68rem}
 .full .ev.arrow .ar-l,.full .ev.arrow .ar-r{font-size:.66rem}
 .full .evlanes .more{line-height:16px;font-size:.6rem}
+/* v17: 설정 라벨 폭 보정 + 배경 사진 위 상단바 가독성 */
+.bgsld label{width:6.6em}
+body.hasbg #app > header{background:rgba(248,247,243,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid rgba(230,226,217,.5)}
