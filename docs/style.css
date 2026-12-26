@@ -567,3 +567,196 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .pstyles label span{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;font-size:.62rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px}
 .pstyles input:checked + span{background:var(--ink);color:#fff;border-color:var(--ink)}
 .arow .acal-dot{width:8px;height:8px;border-radius:99px;flex:none}
+/* ===== v15: 배경 사진 표시 방식(종이 카드 / 은은한 흐림 / 전체 톤) ===== */
+#app::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background-image:var(--bg-img,none);background-size:cover;background-position:center;background-repeat:no-repeat;opacity:0;filter:blur(var(--bg-blur,0px));transform:scale(1.07);transition:opacity .25s ease}
+body.hasbg #app::before{opacity:1}
+body.hasbg #app > header,body.hasbg #app > main,body.hasbg #app > #decoBar{position:relative;z-index:1}
+/* 종이 카드: 사진은 원본 그대로, 콘텐츠 섹션에만 반투명 미색 종이 + 얇은 헤어라인 */
+body.hasbg[data-bg="card"] #view > .sec,
+body.hasbg[data-bg="card"] #view > .cols,
+body.hasbg[data-bg="card"] #view > .stack,
+body.hasbg[data-bg="card"] #view > .hstat,
+body.hasbg[data-bg="card"] #view > .hcards > .hcard,
+body.hasbg[data-bg="card"] #view > .tstrip,
+body.hasbg[data-bg="card"] #view > .tprog,
+body.hasbg[data-bg="card"] #view > .tcats,
+body.hasbg[data-bg="card"] #view > .msum,
+body.hasbg[data-bg="card"] #view > .mtabs,
+body.hasbg[data-bg="card"] #view > .mbody{
+  background:rgba(248,247,243,var(--card-a,.78));
+  -webkit-backdrop-filter:blur(var(--card-blur,8px));
+  backdrop-filter:blur(var(--card-blur,8px));
+  border:1px solid rgba(230,226,217,.85);
+  border-radius:18px;
+  box-shadow:0 6px 20px rgba(30,30,30,.05);
+}
+body.hasbg[data-bg="card"] #view > .sec{margin:8px 12px;padding:12px 14px 8px}
+body.hasbg[data-bg="card"] #view > .cols{margin:8px 12px;padding:12px 12px;gap:16px}
+body.hasbg[data-bg="card"] #view .cols > .sec{margin:0;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
+body.hasbg[data-bg="card"] #view > .blank{height:26px}
+body.hasbg[data-bg="card"] #view > .stack{margin:8px 12px;padding:8px 12px 14px}
+body.hasbg[data-bg="card"] #view > .hstat{margin:8px 12px 0;padding:12px 14px 4px}
+body.hasbg[data-bg="card"] #view > .hstat .hstatbar{margin:10px 0 0}
+body.hasbg[data-bg="card"] #view > .hcards{padding:10px 12px 0}
+body.hasbg[data-bg="card"] #view > .hcards > .hcard{margin-bottom:10px;padding:14px 14px 10px}
+body.hasbg[data-bg="card"] #view > .tstrip{margin:8px 12px 0;padding:2px 12px 0}
+body.hasbg[data-bg="card"] #view > .tprog{margin:8px 12px 0;padding:12px 14px}
+body.hasbg[data-bg="card"] #view > .tcats{margin:8px 12px 0;padding:4px 14px}
+body.hasbg[data-bg="card"] #view > .msum{margin:8px 12px 0;padding:10px 14px 4px}
+body.hasbg[data-bg="card"] #view > .mtabs{margin:8px 12px 0;padding:6px 10px}
+body.hasbg[data-bg="card"] #view > .mbody{margin:8px 12px 12px;padding:0 12px}
+body.hasbg[data-bg="card"] #view > .sec.full{margin:8px 12px 0;padding:10px 12px 0}
+body.hasbg[data-bg="card"] #view > .sec.daypage{padding:12px 14px}
+body.hasbg[data-bg="card"] #view > .applebox{background:rgba(248,247,243,var(--card-a,.78));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(230,226,217,.85);border-radius:14px;padding:6px 12px;margin:8px 12px 0}
+/* 설정: 배경 표시 방식 */
+.bgbox{padding:4px var(--pad) 6px;display:flex;flex-direction:column;gap:8px}
+.bgmodes{display:flex;gap:6px}
+.bgmodes button{flex:1;min-height:34px;border:1px solid var(--line);border-radius:10px;font-size:.72rem;font-weight:700;color:var(--sub);background:#FCFBF8;padding:0 4px}
+.bgmodes button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.bghint{font-size:.62rem;color:var(--sub);line-height:1.55}
+.bgsld{display:flex;align-items:center;gap:10px}
+.bgsld label{flex:none;width:5.4em;font-size:.66rem;color:var(--sub);font-weight:700}
+.bgsld input[type=range]{flex:1;min-width:0}
+.bgsld span{flex:none;width:2.9em;text-align:right;font-size:.64rem;color:var(--sub);font-variant-numeric:tabular-nums}
+/* ===== v16: 화면 테마 — 소프트 뉴모피즘 (종이 플랫은 아무 규칙도 바뀌지 않음) ===== */
+body[data-theme="neu"]{
+  --paper:#EDEBE6;
+  --line:#dcd8cf;
+  --sub:#67645d;
+  --faint:#aaa59a;
+  --neu-up:6px 6px 14px rgba(170,164,152,.40), -6px -6px 14px rgba(255,255,255,.85);
+  --neu-up-sm:3px 3px 8px rgba(170,164,152,.32), -3px -3px 8px rgba(255,255,255,.82);
+  --neu-in:inset 3px 3px 7px rgba(170,164,152,.40), inset -3px -3px 7px rgba(255,255,255,.82);
+  --neu-in-sm:inset 2px 2px 4px rgba(170,164,152,.36), inset -2px -2px 4px rgba(255,255,255,.82);
+  background:#EDEBE6;
+}
+body[data-theme="neu"] #app{background-color:var(--paper)}
+/* 주요 카드: 은은하게 볼록하게 */
+body[data-theme="neu"] #view > .sec,
+body[data-theme="neu"] #view > .cols,
+body[data-theme="neu"] #view > .stack,
+body[data-theme="neu"] #view > .hstat,
+body[data-theme="neu"] #view > .tstrip,
+body[data-theme="neu"] #view > .tprog,
+body[data-theme="neu"] #view > .tcats,
+body[data-theme="neu"] #view > .msum,
+body[data-theme="neu"] #view > .mtabs,
+body[data-theme="neu"] #view > .mbody{
+  background:var(--paper);
+  border:1px solid rgba(255,255,255,.55);
+  border-radius:18px;
+  box-shadow:var(--neu-up);
+}
+body[data-theme="neu"] .hcard,
+body[data-theme="neu"] .mstat-card,
+body[data-theme="neu"] .mcalbox,
+body[data-theme="neu"] .applebox.insheet{
+  background:var(--paper);
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:var(--neu-up-sm);
+}
+body[data-theme="neu"] #view > .sec{margin:10px 12px;padding:12px 14px 8px}
+body[data-theme="neu"] #view > .cols{margin:10px 12px;padding:12px 12px;gap:16px}
+body[data-theme="neu"] #view .cols > .sec{margin:0;padding:0;background:none;border:0;box-shadow:none}
+body[data-theme="neu"] #view > .blank{height:26px}
+body[data-theme="neu"] #view > .stack{margin:10px 12px;padding:8px 12px 14px}
+body[data-theme="neu"] #view > .hstat{margin:10px 12px 0;padding:12px 14px 4px}
+body[data-theme="neu"] #view > .hstat .hstatbar{margin:10px 0 0}
+body[data-theme="neu"] #view > .hcards{padding:12px 12px 0}
+body[data-theme="neu"] #view > .hcards > .hcard{margin-bottom:12px}
+body[data-theme="neu"] #view > .tstrip{margin:10px 12px 0;padding:2px 12px 0}
+body[data-theme="neu"] #view > .tprog{margin:10px 12px 0;padding:12px 14px}
+body[data-theme="neu"] #view > .tcats{margin:10px 12px 0;padding:4px 14px}
+body[data-theme="neu"] #view > .msum{margin:10px 12px 0;padding:10px 14px 4px}
+body[data-theme="neu"] #view > .mtabs{margin:10px 12px 0;padding:6px 10px;border-bottom-color:transparent}
+body[data-theme="neu"] #view > .mbody{margin:10px 12px 12px;padding:0 12px}
+body[data-theme="neu"] #view > .sec.full{margin:10px 12px 0;padding:10px 12px 0}
+/* 필 탭·칩·작은 버튼: 볼록, 활성은 살짝 들어가게 */
+body[data-theme="neu"] .mtabs button,
+body[data-theme="neu"] .mchip,
+body[data-theme="neu"] .mseg button,
+body[data-theme="neu"] .tfilter button,
+body[data-theme="neu"] .hviewsw button,
+body[data-theme="neu"] .themebox button,
+body[data-theme="neu"] .bgmodes button,
+body[data-theme="neu"] .mrep,
+body[data-theme="neu"] .madd-s,
+body[data-theme="neu"] .mfix-acts button,
+body[data-theme="neu"] .mpick-cell,
+body[data-theme="neu"] .mp-row button{
+  box-shadow:var(--neu-up-sm); border-color:transparent; background:var(--paper);
+}
+body[data-theme="neu"] .mtabs button.on,
+body[data-theme="neu"] .mchip.on,
+body[data-theme="neu"] .mseg button.on,
+body[data-theme="neu"] .tfilter button.on,
+body[data-theme="neu"] .hviewsw button.on,
+body[data-theme="neu"] .themebox button.on,
+body[data-theme="neu"] .bgmodes button.on{
+  box-shadow:var(--neu-in-sm); background:var(--ink); color:#fff; border-color:var(--ink);
+}
+body[data-theme="neu"] .mpick-cell.on{box-shadow:var(--neu-in-sm); background:#E3E0D8}
+/* 주요 버튼 */
+body[data-theme="neu"] .tcatAdd,
+body[data-theme="neu"] .madd,
+body[data-theme="neu"] .hadd,
+body[data-theme="neu"] .msave,
+body[data-theme="neu"] .hfok,
+body[data-theme="neu"] .hmbtns .ok,
+body[data-theme="neu"] .sbrow .sb-sync,
+body[data-theme="neu"] .sbrow .sb-save,
+body[data-theme="neu"] .mfix-post,
+body[data-theme="neu"] .wide,
+body[data-theme="neu"] .plan button.ok{box-shadow:var(--neu-up-sm); border-radius:12px}
+/* 입력칸·진행 바: 살짝 들어가게 */
+body[data-theme="neu"] .msearch,
+body[data-theme="neu"] .tadd input,
+body[data-theme="neu"] .add input,
+body[data-theme="neu"] .sbset input,
+body[data-theme="neu"] .expense input,
+body[data-theme="neu"] .mform .mrow input,
+body[data-theme="neu"] .mrow-btn,
+body[data-theme="neu"] .hform input,
+body[data-theme="neu"] .hform select{
+  background:var(--paper); border-radius:10px; box-shadow:var(--neu-in-sm); border-bottom-color:transparent; padding:0 9px;
+}
+body[data-theme="neu"] .mrow.sel{border-bottom-color:transparent}
+body[data-theme="neu"] .mbar{background:#e3e0d8; box-shadow:var(--neu-in-sm)}
+/* 완료 원·선택일: 살짝 들어간 */
+body[data-theme="neu"] .tcheck.on,
+body[data-theme="neu"] .check.on,
+body[data-theme="neu"] .hrow .hdot.on,
+body[data-theme="neu"] .hcell.on,
+body[data-theme="neu"] .tcday.sel b,
+body[data-theme="neu"] .mcel.sel .mcel-d,
+body[data-theme="neu"] .day.today b,
+body[data-theme="neu"] .hchip.on{
+  box-shadow:inset 2px 2px 4px rgba(0,0,0,.30), inset -1px -1px 3px rgba(255,255,255,.22);
+}
+/* 배경 사진이 켜져 있으면 뉴모피즘 그림자 대신 반투명 종이 카드로 */
+body.hasbg[data-theme="neu"] #view > .sec,
+body.hasbg[data-theme="neu"] #view > .cols,
+body.hasbg[data-theme="neu"] #view > .stack,
+body.hasbg[data-theme="neu"] #view > .hstat,
+body.hasbg[data-theme="neu"] #view > .hcards > .hcard,
+body.hasbg[data-theme="neu"] #view > .tstrip,
+body.hasbg[data-theme="neu"] #view > .tprog,
+body.hasbg[data-theme="neu"] #view > .tcats,
+body.hasbg[data-theme="neu"] #view > .msum,
+body.hasbg[data-theme="neu"] #view > .mtabs,
+body.hasbg[data-theme="neu"] #view > .mbody,
+body.hasbg[data-theme="neu"] .mstat-card,
+body.hasbg[data-theme="neu"] .mcalbox,
+body.hasbg[data-theme="neu"] .applebox{
+  background:rgba(248,247,243,var(--card-a,.78));
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  border:1px solid rgba(230,226,217,.85);
+  border-radius:18px;
+  box-shadow:0 6px 20px rgba(30,30,30,.05);
+}
+body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter button,.hviewsw button,.themebox button,.bgmodes button,.hcard,.mstat-card,.mcalbox,.mbudget,.mfix-post,.hadd,.madd,.msave,.tcatAdd,.wide,.hfok,.hmbtns .ok,.tcheck.on,.check.on,.tcday.sel b,.mcel.sel .mcel-d,.hcell.on,.hchip.on,.mbar,.msearch,.tadd input,.add input,.sbset input,.expense input,.mrow input,.mrow-btn,.hform input,.hform select){box-shadow:none !important}
+/* 설정: 화면 테마 */
+.themebox{display:flex;gap:6px;padding:4px var(--pad) 0}
+.themebox button{flex:1;min-height:36px;border:1px solid var(--line);border-radius:10px;font-size:.74rem;font-weight:700;color:var(--sub);background:#FCFBF8;padding:0 4px}
+.themebox button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.themetip{padding:6px var(--pad) 2px}

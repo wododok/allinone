@@ -13,7 +13,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, fontName:'', ui:{habitView:'month'}});
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null;
@@ -798,6 +798,7 @@ function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('diary')}<div class="sheetpad">${diaryBox(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
+  ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">종이 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div><p class="bghint themetip">종이 플랫은 지금의 미색 노트 디자인 그대로, 소프트 뉴모피즘은 은은한 그림자로 카드와 버튼에 입체감을 줘요. 배경 사진을 넣으면 그림자 대신 종이 카드로 자연스럽게 바뀌여요.</p>
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
   <div class="row pad">가나다라 마바사 오늘의 일기 123</div>
   <button class="wide" data-a="pickFont">TTF · OTF 파일 올리기</button>
@@ -805,8 +806,12 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
   <div class="row pad"><span>글자 크기</span><span class="grow" id="pct">${Math.round(S.scale * 100)}%</span></div>
   <div class="row pad"><input type="range" min="60" max="120" step="5" value="${Math.round(S.scale * 100)}" data-i="scale" aria-label="글자 크기"></div>
   ${title('배경 사진')}<button class="wide" data-a="pickBg">사진 올리기</button><button class="wide" data-a="noBg">배경 지우기</button>
-  <div class="row pad"><span>사진 위 흰색 덮개</span><span class="grow" id="dimPct">${S.dim}%</span></div>
-  <div class="row pad"><input type="range" min="0" max="90" step="5" value="${S.dim}" data-i="dim" aria-label="흰색 덮개 진하기"></div>
+  <div class="bgbox">
+    <div class="bgmodes" role="group" aria-label="배경 표시 방식">${[['card', '종이 카드'], ['blur', '은은한 흐림'], ['full', '전체 톤']].map(([v, l]) => `<button type="button" class="${bgModeOf() === v ? 'on' : ''}" data-a="bgMode" data-v="${v}">${l}</button>`).join('')}</div>
+    <p class="bghint">${bgHint()}</p>
+    <div class="bgsld"><label for="bgBlurR">흐림</label><input id="bgBlurR" type="range" min="0" max="20" step="1" value="${bgBlurOf()}" data-i="bgBlur" aria-label="배경 흐림"><span id="bgBlurPct">${bgBlurOf()}px</span></div>
+    <div class="bgsld"><label for="bgAlphaR">${bgModeOf() === 'card' ? '카드 불투명도' : '톤 불투명도'}</label><input id="bgAlphaR" type="range" min="30" max="95" step="1" value="${bgAlphaOf()}" data-i="bgAlpha" aria-label="불투명도"><span id="bgAlphaPct">${bgAlphaOf()}%</span></div>
+  </div>
   ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>
   ${title('애플 캘린더 자동 동기화', '<span class="badge">Supabase</span>')}${appleSettings()}`;
 
@@ -828,6 +833,11 @@ async function applyFont() {
 
 /* ---------- 배경 ---------- */
 let bgUrl = null;
+const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
+function applyTheme() {
+  if (themeOf() === 'neu') document.body.dataset.theme = 'neu';
+  else delete document.body.dataset.theme;
+}
 async function applyBg() {
   if (bgUrl) URL.revokeObjectURL(bgUrl);
   const blob = await DB.get('bg');
@@ -835,8 +845,26 @@ async function applyBg() {
   paintBg();
 }
 function paintBg() {
-  const veil = `rgba(248,247,243,${S.dim / 100})`;
-  $('#app').style.backgroundImage = bgUrl ? `linear-gradient(${veil},${veil}),url("${bgUrl}")` : '';
+  const app = $('#app'), body = document.body, mode = bgModeOf(), alpha = bgAlphaOf();
+  body.classList.toggle('hasbg', !!bgUrl);
+  if (bgUrl) body.dataset.bg = mode; else delete body.dataset.bg;
+  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); return; }
+  // card: 원본 그대로(베일 5%), blur: 블러+따뜻한 톤, full: 앱 종이색으로 고르게 덮기
+  const veilA = mode === 'full' ? alpha / 100 : mode === 'blur' ? Math.min(.72, alpha / 100 * .58) : .05;
+  const veil = `rgba(248,247,243,${veilA.toFixed(2)})`;
+  app.style.setProperty('--bg-img', `linear-gradient(${veil},${veil}),url("${bgUrl}")`);
+  app.style.setProperty('--bg-blur', mode === 'blur' ? bgBlurOf() + 'px' : '0px');
+  app.style.setProperty('--card-a', (alpha / 100).toFixed(2));
+  app.style.setProperty('--card-blur', '8px');
+}
+const bgModeOf = () => (['card', 'blur', 'full'].includes(S.bgMode) ? S.bgMode : 'card');
+const bgBlurOf = () => Math.max(0, Math.min(20, S.bgBlur != null && S.bgBlur !== '' && Number.isFinite(+S.bgBlur) ? +S.bgBlur : 8));
+const bgAlphaOf = () => Math.max(30, Math.min(95, S.bgAlpha != null && S.bgAlpha !== '' && Number.isFinite(+S.bgAlpha) ? +S.bgAlpha : 78));
+function bgHint() {
+  const m = bgModeOf();
+  if (m === 'blur') return `사진을 부드럽게 흐리고 따뜻한 톤을 깔아요. 흐림(${bgBlurOf()}px) 슬라이더가 적용돼요.`;
+  if (m === 'full') return '사진 위에 앱 종이색을 고르게 덮어 글씨를 읽기 쉽게 해요. 톤 불투명도를 조절해 보세요.';
+  return '사진은 원본 색감 그대로 두고, 달력·일기·카드에만 반투명 종이 바탕을 얹어 글씨를 살려요. (흐림은 ‘은은한 흐림’ 모드에서 적용)';
 }
 async function shrink(file, max, type) {
   const img = new Image(), src = URL.createObjectURL(file);
@@ -1190,7 +1218,7 @@ async function importBackup(file) {
     await DB.del('font'); await DB.del('bg');
     for (const [k, b] of blobs) await DB.set(k, b);
     S = migrate(data.state);
-    await save(); await applyFont(); await applyBg(); closeSheet(); render();
+    await save(); await applyFont(); await applyBg(); applyTheme(); closeSheet(); render();
   } catch { alert('백업 파일을 읽지 못했어요.'); }
 }
 
@@ -1237,6 +1265,11 @@ function migrate(data) {
   if (!next.moneyAssets.length) next.moneyAssets = assetDefaults();
   next.fixed = Array.isArray(next.fixed) ? next.fixed : [];
   next.calColors = (next.calColors && typeof next.calColors === 'object') ? next.calColors : {};
+  next.bgMode = ['card', 'blur', 'full'].includes(next.bgMode) ? next.bgMode : 'card';
+  next.bgBlur = Math.max(0, Math.min(20, data.bgBlur != null && Number.isFinite(+data.bgBlur) ? +data.bgBlur : 8));
+  if (data.bgAlpha == null && data.dim != null && Number.isFinite(+data.dim)) next.bgAlpha = Math.max(30, Math.min(95, 100 - (+data.dim))); // 예전 '흰색 덮개'(dim) → 톤/카드 불투명도로 이전
+  next.bgAlpha = Math.max(30, Math.min(95, Number.isFinite(+next.bgAlpha) ? +next.bgAlpha : 78));
+  next.theme = data.theme === 'neu' || (next.ui && next.ui.theme === 'neu') ? 'neu' : 'flat';
   (next.plans || []).forEach(p => { if (!['tape', 'box', 'arrow'].includes(p.style)) p.style = 'tape'; });
   next.fixed.forEach(f => {
     f.posted ||= {}; f.paused = !!f.paused;
@@ -1488,6 +1521,8 @@ const actions = {
     if (!confirm(`'${f.name}' 고정지출을 삭제할까요?`)) return;
     S.fixed = fixedList().filter(x => x.id !== v); save(); render(); toast('삭제했어요');
   },
+  theme(v) { S.theme = v === 'neu' ? 'neu' : 'flat'; applyTheme(); save(); refresh(); },
+  bgMode(v) { S.bgMode = ['card', 'blur', 'full'].includes(v) ? v : 'card'; save(); paintBg(); refresh(); },
   deco() { closeSheet(); setDeco(!deco); },
   paste, file() { $('#fImg').click(); },
   async stickerDel() {
@@ -1666,7 +1701,9 @@ document.addEventListener('input', e => {
   if (el.id === 'msearch') { moneyQ = el.value; const box = document.getElementById('mlist'); if (box) box.innerHTML = mListHtml(cursor.getFullYear(), cursor.getMonth()); return; }
   if (el.dataset.me !== undefined && mPickEdit) { const c = mPickList()[+el.dataset.me]; if (c) { c.name = el.value; save(); } return; }
   if (!type) return;
-  if (type === 'dim') { S.dim = +el.value; paintBg(); $('#dimPct').textContent = el.value + '%'; }
+  if (type === 'bgBlur') { S.bgBlur = +el.value; save(); paintBg(); const p = $('#bgBlurPct'); if (p) p.textContent = el.value + 'px'; const h = document.querySelector('.bghint'); if (h) h.textContent = bgHint(); }
+  else if (type === 'bgAlpha') { S.bgAlpha = +el.value; save(); paintBg(); const p = $('#bgAlphaPct'); if (p) p.textContent = el.value + '%'; }
+  else if (type === 'dim') { S.dim = +el.value; paintBg(); $('#dimPct').textContent = el.value + '%'; }
   else if (type === 'scale') { S.scale = el.value / 100; document.documentElement.style.fontSize = 13.5 * S.scale + 'px'; $('#pct').textContent = el.value + '%'; }
   else if (el.value) S[type][el.dataset.d] = el.value;
   else delete S[type][el.dataset.d];
@@ -1697,7 +1734,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sh
 (async () => {
   try { S = migrate(await DB.get('state')); }
   catch { $('#view').textContent = '저장소를 열지 못했어요. 앱을 완전히 닫았다가 다시 열어 주세요.'; return; }
-  await applyFont(); await applyBg(); render();
+  await applyFont(); await applyBg(); applyTheme(); render();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 })();
