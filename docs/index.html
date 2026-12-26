@@ -9,18 +9,19 @@
 <title>.</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div id="app">
   <header>
-    <button class="logo" data-a="tab" data-v="home" aria-label="홈">.</button>
+    <button class="logo" data-a="tab" data-v="home" aria-label="홈"></button>
     <button data-a="deco" id="decoBtn">다꾸</button>
     <button data-a="settings">설정</button>
     <button data-a="quick" class="plus" aria-label="추가">+</button>
   </header>
-  <main id="main"><div id="page"><div id="view"></div><div id="stickers"></div></div></main>
+  <main id="main"><div id="page"><div id="view"></div></div></main>
   <div id="decoBar" hidden></div>
+  <div id="stickers" aria-hidden="true"><div id="stkTop"></div><div id="stkPage"></div></div>
 </div>
 <div id="sheet" hidden><div class="back" data-a="close"></div><div class="panel" id="panel"></div></div>
 <div id="evpop" class="evpop" role="dialog" aria-live="polite" hidden></div>
@@ -29,6 +30,6 @@
 <input type="file" id="fFont" accept=".ttf,.otf" hidden>
 <input type="file" id="fBackup" accept=".json,application/json" hidden>
 <script src="db.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

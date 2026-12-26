@@ -945,7 +945,7 @@ document.addEventListener('click', e => {
   hidePop(); e.stopPropagation(); e.preventDefault();
 }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') hidePop(); });
-$('#main').addEventListener('scroll', hidePop);
+$('#main').addEventListener('scroll', () => { hidePop(); syncStickerScroll(); });
 
 /* ---------- 글자 스티커 ---------- */
 const textSheet = id => () => {
@@ -1039,16 +1039,28 @@ function catFormSheet(id) {
 }
 
 /* ---------- 스티커 ---------- */
+const HDR_H = 48; // 상단바(헤더) 높이 — 스티커 y<0이면 헤더 영역에 붙어 고정
+const isTopSticker = s => s.y < 0;
+const clampStickerY = (y, pageH) => Math.max(-HDR_H, Math.min(pageH, y));
+function syncStickerScroll() {
+  const p = $('#stkPage'), m = $('#main');
+  if (p && m) p.style.transform = `translateY(${-m.scrollTop}px)`;
+}
 async function drawStickers() {
-  const box = $('#stickers'), scope = scopeKey(), list = curList();
+  const scope = scopeKey(), list = curList();
   for (const s of list) if (s.text == null && !urls[s.id]) { const b = await DB.get('img:' + s.id); if (b) urls[s.id] = URL.createObjectURL(b); }
   if (scope !== scopeKey()) return;
-  box.innerHTML = list.map(s => `<div class="sticker${s.text != null ? ' word' : ''}${sel === s.id ? ' sel' : ''}" data-s="${esc(s.id)}">${s.text != null ? esc(s.text) : `<img src="${urls[s.id] || ''}" alt="스티커" draggable="false">`}</div>`).join('');
+  const html = s => `<div class="sticker${s.text != null ? ' word' : ''}${sel === s.id ? ' sel' : ''}" data-s="${esc(s.id)}">${s.text != null ? esc(s.text) : `<img src="${urls[s.id] || ''}" alt="스티커" draggable="false">`}</div>`;
+  $('#stkTop').innerHTML = list.filter(isTopSticker).map(html).join('');
+  $('#stkPage').innerHTML = list.filter(s => !isTopSticker(s)).map(html).join('');
   list.forEach(place);
+  syncStickerScroll();
 }
 function place(s) {
   const el = [...document.querySelectorAll('.sticker')].find(e => e.dataset.s === s.id);
   if (!el) return;
+  const layer = $(isTopSticker(s) ? '#stkTop' : '#stkPage');
+  if (layer && el.parentElement !== layer) layer.appendChild(el); // 헤더↔페이지 경계를 넘을 때 레이어 이동
   const W = $('#page').clientWidth;
   Object.assign(el.style, s.text != null ? {fontSize: s.w * W + 'px', color: INKS[s.ink || 0]} : {width: s.w * W + 'px'}, {left: s.x * W + 'px', top: s.y + 'px', transform: `translate(-50%,-50%) rotate(${s.r}rad)`});
 }
@@ -1093,14 +1105,16 @@ function begin() {
   else if (p.length === 1) gesture = {type:'scroll', py:p[0].y, scroll:$('#main').scrollTop};
   else gesture = null;
 }
-$('#page').addEventListener('pointerdown', e => {
+function decoPointerDown(e) {
   if (!deco) return;
   e.preventDefault();
   const id = e.target.closest('.sticker')?.dataset.s;
   if (!fingers.size) { sel = id || null; decoBar(); document.querySelectorAll('.sticker').forEach(el => el.classList.toggle('sel', el.dataset.s === sel)); }
   fingers.set(e.pointerId, {x:e.clientX, y:e.clientY, id});
   begin();
-});
+}
+$('#page').addEventListener('pointerdown', decoPointerDown);
+$('#stickers').addEventListener('pointerdown', decoPointerDown);
 addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId);
   if (!f || !gesture) return;
@@ -1109,7 +1123,7 @@ addEventListener('pointermove', e => {
   if (g.type === 'scroll') $('#main').scrollTop = g.scroll - (p[0].y - g.py);
   else if (g.type === 'drag') {
     g.s.x = Math.min(1, Math.max(0, g.x + (p[0].x - g.px) / W));
-    g.s.y = Math.max(0, Math.min($('#page').offsetHeight, g.y + p[0].y - g.py));
+    g.s.y = clampStickerY(g.y + p[0].y - g.py, $('#page').offsetHeight);
     place(g.s);
   } else if (p.length >= 2) {
     const word = g.s.text != null;

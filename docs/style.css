@@ -10,7 +10,7 @@ input,textarea,select{-webkit-appearance:none;appearance:none;min-width:0}
 #app{background-color:var(--paper);background-size:cover;background-position:center;position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);max-width:520px;margin:0 auto}
 header{display:flex;align-items:center;gap:18px;padding:0 var(--pad);height:48px;flex:none}
 header button{color:var(--sub);min-height:40px}
-header .logo{flex:1;text-align:left;font-size:2.4rem;font-weight:900;color:var(--ink);line-height:1}
+header .logo{flex:1;min-width:48px;text-align:left;font-size:2.4rem;font-weight:900;color:var(--ink);line-height:1}
 header .plus{font-size:1.6rem;font-weight:300}
 header .on{color:var(--ink);font-weight:700}
 main{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
@@ -125,8 +125,11 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .swatches input{width:22px;height:14px}
 .swatches input:checked{outline:1.5px solid var(--ink);outline-offset:2px}
 .bar{width:18px;height:10px;flex:none}
-#stickers{position:absolute;inset:0;pointer-events:none;z-index:2}
-.sticker{position:absolute;transform-origin:center}
+#stickers{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+/* 상단바(헤더) 영역까지 다꾸 레이어 확장 — 두 레이어 모두 헤더 아래(페이지 top) 기준 좌표, y<0은 헤더 고정 */
+#stkTop,#stkPage{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 48px);height:0}
+#stkPage{will-change:transform}
+.sticker{position:absolute;transform-origin:center;pointer-events:none}
 .sticker.word{white-space:pre;text-align:center;line-height:1.4;padding:.2em .35em}
 /* 일정 포퍼: 노란 네모 없이 반투명 유리 종이로 —색 점 + 제목 + 날짜·시간 + 메모 + 캘린더 이름 */
 .evpop{position:fixed;z-index:6;width:min(236px,calc(100vw - 24px));padding:10px 12px 9px;background:rgba(248,247,243,.92);-webkit-backdrop-filter:blur(12px) saturate(1.15);backdrop-filter:blur(12px) saturate(1.15);border:1px solid rgba(30,30,30,.1);border-radius:12px;box-shadow:0 10px 28px rgba(30,30,30,.10),0 1px 2px rgba(30,30,30,.05);overflow-wrap:anywhere}
@@ -142,9 +145,10 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .sticker img{display:block;width:100%;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body.deco #page{touch-action:none;user-select:none;-webkit-user-select:none}
 body.deco #view{pointer-events:none}
-body.deco .sticker{pointer-events:auto;outline:1px dashed var(--faint)}
+body.deco #stickers{touch-action:none;user-select:none;-webkit-user-select:none}
+body.deco .sticker{pointer-events:auto;touch-action:none;outline:1px dashed var(--faint)}
 body.deco .sticker.sel{outline:1px dashed var(--ink)}
-#decoBar{border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-wrap:wrap;background:var(--paper)}
+#decoBar{position:relative;z-index:4;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);display:flex;flex-wrap:wrap;background:var(--paper)}
 #decoBar button{flex:1 0 20%;height:48px;font-size:.85rem;white-space:nowrap}
 #sheet{position:fixed;inset:0;z-index:5}
 .back{position:absolute;inset:0;background:rgba(0,0,0,.25)}
