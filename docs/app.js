@@ -151,20 +151,20 @@ const hfreqText = h => {
 };
 function hCellParts(h, d, tK, startK) {
   const k = key(d), mk = (h.marks || {})[k] || 0, note = (h.notes || {})[k];
-  const isFuture = k > tK, isPre = startK && k < startK, isToday = k === tK;
+  const isFuture = k > tK, isToday = k === tK;
   const off = !scheduled(h, d);
   const cls = ['hcell'];
-  if (isFuture) cls.push('future'); else if (isPre) cls.push('pre');
+  if (isFuture) cls.push('future');
   if (isToday) cls.push('today');
   if (mk === 1) cls.push('on'); else if (mk === 2) cls.push('part'); else if (mk === 3) cls.push('skip');
-  else if (!isFuture && !isPre && off) cls.push('off');
+  else if (!isFuture && off) cls.push('off');
   const hasNote = !!(note && (note.memo || note.val != null));
   if (hasNote) cls.push('hasnote');
   let body = '';
   if (mk === 1 || mk === 2) body = `<span class="he">${esc(emojiOf(h))}</span>`;
   else if (mk === 3) body = '<span class="hx">×</span>';
-  else if (!isFuture && !isPre && !off) body = '<i class="hd0"></i>';
-  const attrs = (isFuture || isPre) ? '' : ` data-h="${esc(h.id)}" data-d="${k}" data-lp="1"`;
+  else if (!isFuture && !off) body = '<i class="hd0"></i>';
+  const attrs = isFuture ? '' : ` data-h="${esc(h.id)}" data-d="${k}" data-lp="1"`;
   const nd = hasNote ? '<i class="hndot"></i>' : '';
   const aria = `${d.getMonth() + 1}월 ${d.getDate()}일 ${h.name} ${mk === 1 ? '달성' : '미달성'}`;
   return {k, cls, body, attrs, nd, aria};
@@ -791,6 +791,7 @@ function toggleHabit(id, k) {
   const h = S.habits.find(x => x.id === id); if (!h) return;
   h.marks ||= {};
   h.marks[k] = h.marks[k] === 1 ? 0 : 1;
+  if (h.marks[k] === 1 && (!h.start || k < h.start)) h.start = k; // 과거 날짜를 채우면 시작일을 그 날로 되돌림
   save(); render();
   const cell = [...document.querySelectorAll('.hcell')].find(c => c.dataset.h === id && c.dataset.d === k);
   if (cell) cell.classList.add('pop');
@@ -1114,7 +1115,7 @@ document.addEventListener('submit', e => {
     const h = S.habits.find(x => x.id === f.dataset.h); if (!h) return;
     const dk = f.dataset.d, memo = (v.memo || '').trim(), val = Number(v.val) || 0;
     h.notes ||= {}; h.marks ||= {};
-    if (memo || val > 0) { h.notes[dk] = {memo, val: val > 0 ? val : null}; h.marks[dk] = 1; }
+    if (memo || val > 0) { h.notes[dk] = {memo, val: val > 0 ? val : null}; h.marks[dk] = 1; if (!h.start || dk < h.start) h.start = dk; }
     else delete h.notes[dk];
     save(); memoDraft = null; closeSheet(); render();
     if (memo || val > 0) toast('기록했어요');
