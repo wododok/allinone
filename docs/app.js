@@ -1361,9 +1361,33 @@ async function exportBackup() {
   if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
 }
+/* 알잘딱 가계부(dot-diary-money) 내역만 지금 일기에 안전하게 합친다 — 일기·스티커·해빗·투두·설정은 그대로 둔다 */
+async function mergeMoneyBackup(data) {
+  const exIn = Array.isArray(data.expenses) ? data.expenses : [], fxIn = Array.isArray(data.fixed) ? data.fixed : [];
+  const haveEx = new Set((S.expenses || []).map(e => String(e.id))), haveFx = new Set((S.fixed || []).map(f => String(f.id)));
+  const addEx = [];
+  for (const e of exIn) {
+    if (!e || e.id == null || haveEx.has(String(e.id))) continue;
+    haveEx.add(String(e.id));
+    addEx.push({ id: String(e.id), date: String(e.date || '').slice(0, 10), amount: Math.max(0, Math.round(+(e.amount ?? 0) || 0)), memo: String(e.memo ?? ''), note: String(e.note ?? ''), type: e.type === 'income' || e.type === 'transfer' ? e.type : 'expense', cat: e.cat != null ? String(e.cat) : '', pay: e.pay != null ? String(e.pay) : '' });
+  }
+  const addFx = [];
+  for (const f of fxIn) {
+    if (!f || f.id == null || haveFx.has(String(f.id))) continue;
+    haveFx.add(String(f.id));
+    const cycle = ['monthly', 'weekly', 'yearly'].includes(f.cycle) ? f.cycle : 'monthly';
+    addFx.push({ id: String(f.id), name: String(f.title ?? f.name ?? '고정지출'), amount: Math.max(0, Math.round(+(f.amount ?? 0) || 0)), cat: f.cat != null ? String(f.cat) : '', pay: f.pay != null ? String(f.pay) : '', cycle, day: Math.max(cycle === 'weekly' ? 0 : 1, Math.min(cycle === 'weekly' ? 6 : 31, +f.day || 1)), month: Math.max(1, Math.min(12, +f.month || 1)), start: String(f.start || '').slice(0, 10), end: String(f.end || '').slice(0, 10), memo: String(f.note ?? f.memo ?? ''), paused: !!f.paused, posted: f.posted && typeof f.posted === 'object' ? f.posted : {} });
+  }
+  if (!addEx.length && !addFx.length) return toast('추가할 가계부 내역이 없어요 (이미 있는 항목)');
+  if (!confirm(`가계부 내역 ${addEx.length}건·고정지출 ${addFx.length}건을 기존 일기·스티커는 그대로 두고 추가할까요? (같은 ID는 건너뜀)`)) return;
+  S.expenses = [...(S.expenses || []), ...addEx];
+  S.fixed = [...(S.fixed || []), ...addFx];
+  await save(); closeSheet(); render(); toast(`가계부 내역 ${addEx.length}건·고정지출 ${addFx.length}건을 추가했어요`);
+}
 async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
+    if (data.app === 'dot-diary-money') return mergeMoneyBackup(data);
     if (data.app !== 'dot-diary') throw 0;
     if (!confirm('지금 내용을 백업 파일 내용으로 덮어쓸까요?')) return;
     const blobs = [];
