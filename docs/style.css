@@ -51,7 +51,7 @@ main::-webkit-scrollbar{display:none}
 .tapes{position:absolute;left:0;right:0;top:29px;grid-auto-rows:14px;row-gap:2px;pointer-events:none}
 .tape{display:block;pointer-events:auto;text-align:left;height:14px;min-width:0;font-size:.65rem;line-height:14px;padding-left:5px;white-space:nowrap;overflow:hidden;color:#333}
 .more{font-size:.55rem;color:var(--sub);padding-left:7px;line-height:10px}
-.compact .day{height:66px}
+.compact .day{height:72px}
 body.month #page{height:100%;padding-bottom:0}
 body.month #view{height:100%;display:flex;flex-direction:column}
 .sec.full{flex:1;display:flex;flex-direction:column;padding-bottom:0}
@@ -533,3 +533,37 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .mp-row button{width:30px;height:34px;font-size:.86rem;color:var(--sub);flex:none}
 .mp-row button:disabled{opacity:.25}
 .mp-add{display:block;width:100%;min-height:40px;margin-top:10px;border:1px dashed var(--faint);border-radius:10px;font-size:.74rem;font-weight:700;color:var(--sub)}
+
+/* ===== v14: 달력 일정 표시 개선(제목·마스킹테이프·네모·화살표) ===== */
+.evlanes{position:absolute;left:0;right:0;top:25px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:15px;row-gap:2px;pointer-events:none}
+.evwrap{display:flex;min-width:0;pointer-events:none}
+.ev{pointer-events:auto;display:flex;align-items:center;width:100%;min-width:0;height:15px;margin:0 2px;padding:0 5px;border-radius:3px;font-size:.6rem;font-weight:600;line-height:15px;letter-spacing:-.02em;color:#2c2a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ev > span,.ev > b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev em{flex:none;font-style:normal;font-weight:600;font-size:.54rem;color:var(--sub);margin-right:3px;font-variant-numeric:tabular-nums}
+.ev.tape{background:var(--ev-bg)}
+.ev.tape.cl{border-top-left-radius:0;border-bottom-left-radius:0}
+.ev.tape.cr{border-top-right-radius:0;border-bottom-right-radius:0}
+.ev.apple.tape{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.ev.apple.single{background:var(--ev-bg);border-left:3px solid var(--ev-edge);padding-left:4px;border-radius:3px}
+.ev.box{background:transparent;border:1px solid var(--ev-edge);color:var(--ink);border-radius:4px}
+.ev.box.cl{border-left-color:transparent;border-top-left-radius:0;border-bottom-left-radius:0}
+.ev.box.cr{border-right-color:transparent;border-top-right-radius:0;border-bottom-right-radius:0}
+.ev.arrow{background:transparent;border:0;padding:0 2px;gap:3px;color:var(--ink)}
+.ev.arrow .ar-line{flex:1;height:0;border-top:1px solid var(--ev-edge)}
+.ev.arrow .ar-l,.ev.arrow .ar-r{flex:none;font-style:normal;font-size:.58rem;line-height:1;color:var(--ev-edge)}
+.ev.arrow b{font-size:.6rem;font-weight:700;white-space:nowrap}
+.ev:active{opacity:.6}
+.evlanes .more{font-size:.55rem;line-height:15px;color:var(--sub);padding-left:7px}
+/* 설정: 캘린더별 색상 */
+.calcols{padding:4px var(--pad) 12px;display:flex;flex-direction:column;gap:8px}
+.calcols-t{font-size:.68rem;color:var(--sub);font-weight:700}
+.calcol{display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--ink)}
+.calcol input[type=color]{width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;-webkit-appearance:none;appearance:none;overflow:hidden;flex:none}
+.calcol input[type=color]::-webkit-color-swatch-wrapper{padding:2px}
+.calcol input[type=color]::-webkit-color-swatch{border:0;border-radius:5px}
+/* 일정 양식: 테이프 | 네모 | 화살표 */
+.pstyles{display:flex;gap:4px;flex:none}
+.pstyles input{display:none}
+.pstyles label span{display:inline-flex;align-items:center;min-height:24px;padding:0 8px;font-size:.62rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px}
+.pstyles input:checked + span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.arow .acal-dot{width:8px;height:8px;border-radius:99px;flex:none}

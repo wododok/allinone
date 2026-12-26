@@ -13,7 +13,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], scale:1, dim:50, fontName:'', ui:{habitView:'month'}});
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, fontName:'', ui:{habitView:'month'}});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null;
@@ -29,26 +29,60 @@ const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria
 const topbar = (t, sub = '', withArrows = true, withDeco = false) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}${withDeco ? `<button class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button>` : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
+const PLAN_STYLES = [['tape', '테이프'], ['box', '네모'], ['arrow', '화살표']];
+const PLAN_EDGE = ['#9a7fa3', '#b09a45', '#6f9a55', '#5673a8', '#b5638f', '#6f9296', '#a0937a'];
+const planStyleOf = p => (['tape', 'box', 'arrow'].includes(p.style) ? p.style : 'tape');
+const hexRgba = (hex, a) => { const n = parseInt(String(hex).replace('#', ''), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+function calSegs(wKeys) {
+  const a = wKeys[0], b = wKeys[6], segs = [];
+  const push = s => {
+    const ca = Math.max(0, calDayDiff(s.start, a)), cb = Math.min(6, calDayDiff(s.end, a));
+    if (ca > 6 || cb < 0 || ca > cb) return;
+    segs.push({ ...s, ca, cb, contL: s.start < wKeys[ca], contR: s.end > wKeys[cb] });
+  };
+  for (const p of S.plans) {
+    if (p.end < a || p.start > b) continue;
+    const ci = Math.max(0, Math.min(COLORS.length - 1, +p.color || 0));
+    push({ kind: 'plan', id: p.id, title: p.title, start: p.start, end: p.end, multi: p.start !== p.end, style: planStyleOf(p), color: COLORS[ci], edge: PLAN_EDGE[ci] || PLAN_EDGE[0] });
+  }
+  const names = appleCalNames();
+  for (const e of S.appleEvents || []) {
+    const sp = appleSpan(e); if (!sp || sp.ek < a || sp.sk > b) continue;
+    const c = appleCalColor(e.calendar_name, names);
+    push({ kind: 'apple', id: e.id, title: e.title, start: sp.sk, end: sp.ek, multi: sp.sk !== sp.ek, allDay: sp.allDay, cal: e.calendar_name || '', style: 'tape', color: c, edge: c, time: sp.allDay ? '' : kstTime(e.start_at) });
+  }
+  segs.sort((x, y) => (Number(y.multi) - Number(x.multi)) || ((y.cb - y.ca) - (x.cb - x.ca)) || (x.ca - y.ca) || String(x.title).localeCompare(String(y.title)));
+  return segs;
+}
+function calEvHtml(s) {
+  const cls = ['ev', s.kind, s.style, s.multi ? 'multi' : 'single', s.contL ? 'cl' : 'sl', s.contR ? 'cr' : 'sr'].join(' ');
+  const attrs = s.kind === 'plan' ? `data-a="plan" data-v="${esc(s.id)}"` : `data-a="day" data-v="${esc(s.start)}"`;
+  const title = esc(s.title || '');
+  const bg = s.kind === 'apple' ? (s.multi ? hexRgba(s.color, .86) : hexRgba(s.color, .30)) : (s.style === 'tape' ? hexRgba(s.color, .88) : 'transparent');
+  const st = `--ev:${s.color};--ev-edge:${s.edge};--ev-bg:${bg}`;
+  const label = s.kind === 'plan' ? `${title} · ${s.start === s.end ? '' : range(s) + ' '}일정` : `${title}${s.cal ? ' · ' + esc(s.cal) : ''} (애플 캘린더)`;
+  if (s.kind === 'plan' && s.style === 'arrow') return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}"><i class="ar-l" aria-hidden="true">←</i><i class="ar-line" aria-hidden="true"></i><b>${title}</b><i class="ar-line" aria-hidden="true"></i><i class="ar-r" aria-hidden="true">→</i></button>`;
+  if (s.kind === 'apple' && !s.multi) return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}">${s.time ? `<em>${esc(s.time)}</em>` : ''}<span>${title}</span></button>`;
+  return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}"><span>${title}</span></button>`;
+}
 function calendar(start, weeks, month, max = 3) {
   let h = '<div class="dow">' + ['MON','TUE','WED','THU','FRI','SAT','SUN'].map(d => `<span>${d}</span>`).join('') + '</div>';
   for (let w = 0; w < weeks; w++) {
     const days = Array.from({length:7}, (_, i) => add(start, w * 7 + i)), keys = days.map(key);
     h += '<div class="week"><div class="days">' + days.map((d, i) => {
       const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length;
-      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}${appleOn(k).length ? '<i class="adot" aria-label="애플 캘린더 일정"></i>' : ''}</button>`;
-    }).join('') + '</div><div class="tapes">';
-    // 겹치는 일정은 아래 줄로. 최대 3줄까지 보여 줌
-    const lanes = [], hidden = Array(7).fill(0);
-    for (const p of S.plans.filter(p => p.start <= keys[6] && p.end >= keys[0]).sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end))) {
-      const a = p.start < keys[0] ? 0 : keys.indexOf(p.start), b = p.end > keys[6] ? 6 : keys.indexOf(p.end);
-      let n = lanes.findIndex(end => end < a);
-      if (n < 0) n = lanes.length;
-      if (n >= max) { for (let i = a; i <= b; i++) hidden[i]++; continue; }
-      lanes[n] = b;
-      h += `<button class="tape" data-a="plan" data-v="${esc(p.id)}" style="grid-column:${a + 1}/${b + 2};grid-row:${n + 1};background:${COLORS[p.color] || COLORS[0]}">${esc(p.title)}</button>`;
+      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
+    }).join('') + '</div>';
+    // 주간 이벤트 레인: 여러 날 일정·당일 일정 모두 위에서부터 차례로 쌓고, 넘치면 +N
+    const segs = calSegs(keys), lanes = [], hidden = Array(7).fill(0);
+    let ev = '';
+    for (const s of segs) {
+      let n = 0; while (n < lanes.length && lanes[n] >= s.ca) n++;
+      if (n >= max) { for (let i = s.ca; i <= s.cb; i++) hidden[i]++; continue; }
+      lanes[n] = s.cb;
+      ev += `<div class="evwrap" style="grid-column:${s.ca + 1}/${s.cb + 2};grid-row:${n + 1}">${calEvHtml(s)}</div>`;
     }
-    h += hidden.map((n, i) => n ? `<span class="more" style="grid-column:${i + 1};grid-row:${max + 1}">+${n}</span>` : '').join('');
-    h += '</div></div>';
+    h += `<div class="evlanes">${ev}${hidden.map((n, i) => n ? `<span class="more" style="grid-column:${i + 1};grid-row:${max + 1}">+${n}</span>` : '').join('')}</div></div>`;
   }
   return h;
 }
@@ -56,7 +90,7 @@ const planRows = list => list.map(p => `<div class="row pad"><span class="bar" s
 const range = p => `${date(p.start).getMonth() + 1}/${date(p.start).getDate()}${p.end > p.start ? ` – ${date(p.end).getMonth() + 1}/${date(p.end).getDate()}` : ''}`;
 const planForm = (k, p) => {
   const color = p ? p.color : S.plans.length % COLORS.length;
-  return `<form class="plan" data-f="plan"><input type="hidden" name="id" value="${p ? esc(p.id) : ''}"><input name="t" placeholder="+ 일정" value="${esc(p?.title)}" required autocomplete="off"><textarea name="memo" rows="2" placeholder="메모">${esc(p?.memo)}</textarea><input type="date" name="start" value="${p ? esc(p.start) : k}" required aria-label="시작일"><input type="date" name="end" value="${p ? esc(p.end) : k}" required aria-label="종료일"><span class="swatches">${COLORS.map((c, i) => `<input type="radio" name="color" value="${i}" style="background:${c}" aria-label="색 ${i + 1}"${i === color ? ' checked' : ''}>`).join('')}</span><button class="ok">${p ? '저장' : '추가'}</button></form>`;
+  return `<form class="plan" data-f="plan"><input type="hidden" name="id" value="${p ? esc(p.id) : ''}"><input name="t" placeholder="+ 일정" value="${esc(p?.title)}" required autocomplete="off"><textarea name="memo" rows="2" placeholder="메모">${esc(p?.memo)}</textarea><input type="date" name="start" value="${p ? esc(p.start) : k}" required aria-label="시작일"><input type="date" name="end" value="${p ? esc(p.end) : k}" required aria-label="종료일"><span class="swatches">${COLORS.map((c, i) => `<input type="radio" name="color" value="${i}" style="background:${c}" aria-label="색 ${i + 1}"${i === color ? ' checked' : ''}>`).join('')}</span><span class="pstyles">${PLAN_STYLES.map(([v, l]) => `<label><input type="radio" name="style" value="${v}"${planStyleOf(p || {}) === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</span><button class="ok">${p ? '저장' : '추가'}</button></form>`;
 };
 
 const todos = k => (S.todos[k] || []).map(t =>
@@ -269,25 +303,53 @@ function todoCatHtml(c, k) {
 
 /* ---------- 애플 캘린더(Supabase) 헬퍼 ---------- */
 const ICAL = '<svg class="ical" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10" rx="2"/><path d="M2 6.8h12M5.5 1.8v2.6M10.5 1.8v2.6"/></svg>';
+/* 애플 캘린더 일정은 항상 KST(+09:00) 날짜 기준으로 해석한다. all_day의 end_at은 다음날 00:00(exclusive)일 수 있음 */
+const KST_MS = 9 * 3600 * 1000;
+const calDayDiff = (a, b) => Math.round((date(a).getTime() - date(b).getTime()) / 864e5);
+const kstKey = ms => { const d = new Date(ms + KST_MS); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
+const kstTime = iso => { const ms = new Date(iso).getTime(); if (isNaN(ms)) return ''; const d = new Date(ms + KST_MS); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+function appleSpan(e) {
+  const s = new Date(e.start_at).getTime(); if (isNaN(s)) return null;
+  const en = e.end_at ? new Date(e.end_at).getTime() : NaN;
+  const sk = kstKey(s);
+  let ek = sk;
+  if (!isNaN(en) && en > s) ek = kstKey(en - 1); // end_at(exclusive 계약 포함)을 마지막 포함일로
+  if (ek < sk) ek = sk;
+  return { sk, ek, allDay: !!e.all_day };
+}
+const APPLE_PALETTE = ['#9db1da', '#cbb8ce', '#cdf0a8', '#f4eca8', '#f29bd2', '#cddadb', '#dfd9c6', '#b9d7cc', '#f3c9a8', '#c7c3e6'];
+const APPLE_HOLIDAY = '#e7b3b3';
+const isHolidayCal = n => /공휴일|holiday/i.test(String(n || ''));
+function appleCalNames() { const set = new Set(); for (const e of S.appleEvents || []) if (e.calendar_name) set.add(e.calendar_name); return [...set]; }
+function appleCalColor(name, names) {
+  const key = name || '';
+  const ov = S.calColors && S.calColors[key]; if (ov) return ov;
+  if (isHolidayCal(key)) return APPLE_HOLIDAY;
+  const list = (names || appleCalNames()).filter(n => !isHolidayCal(n));
+  const i = Math.max(0, list.indexOf(key));
+  return APPLE_PALETTE[i % APPLE_PALETTE.length];
+}
 function appleOn(k) {
-  const a = date(k).getTime(), b = a + 864e5, list = S.appleEvents || [];
-  return list.filter(e => {
-    const s = new Date(e.start_at).getTime(); if (isNaN(s)) return false;
-    let en = e.end_at ? new Date(e.end_at).getTime() : NaN;
-    if (isNaN(en) || en <= s) en = e.all_day ? s + 864e5 : s + 1;
-    return s < b && en > a;
+  return (S.appleEvents || []).filter(e => {
+    const sp = appleSpan(e); return !!sp && sp.sk <= k && k <= sp.ek;
   }).sort((x, y) => (Number(!!y.all_day) - Number(!!x.all_day)) || String(x.start_at).localeCompare(String(y.start_at)));
 }
 function fmtApple(e) {
-  const s = new Date(e.start_at);
+  const ms = new Date(e.start_at).getTime(); if (isNaN(ms)) return '';
   if (e.all_day) return '종일';
-  const t = d => `${d.getHours() < 12 ? '오전' : '오후'} ${((d.getHours() + 11) % 12) + 1}:${pad(d.getMinutes())}`;
-  const en = e.end_at ? new Date(e.end_at) : null;
-  return en && en.getTime() > s.getTime() ? `${t(s)} – ${t(en)}` : t(s);
+  const t = v => { const d = new Date(v + KST_MS), h = d.getUTCHours(), m = d.getUTCMinutes(); return `${h < 12 ? '오전' : '오후'} ${((h + 11) % 12) + 1}:${pad(m)}`; };
+  const en = e.end_at ? new Date(e.end_at).getTime() : NaN;
+  return !isNaN(en) && en > ms ? `${t(ms)} – ${t(en)}` : t(ms);
+}
+function appleWhen(e) {
+  const sp = appleSpan(e); if (!sp) return fmtApple(e);
+  if (e.all_day) return sp.sk !== sp.ek ? `${+sp.sk.slice(5, 7)}/${+sp.sk.slice(8, 10)} – ${+sp.ek.slice(5, 7)}/${+sp.ek.slice(8, 10)}` : '종일';
+  return fmtApple(e);
 }
 function appleBlock(k, inSheet) {
   const list = appleOn(k); if (!list.length) return '';
-  return `<div class="applebox${inSheet ? ' insheet' : ''}"><div class="appleh">${ICAL}<span>애플 캘린더</span></div>${list.map(e => `<div class="arow">${ICAL}<span class="agrow">${esc(e.title)}${e.calendar_name ? `<small>${esc(e.calendar_name)}</small>` : ''}</span><span class="atime">${esc(fmtApple(e))}</span></div>`).join('')}</div>`;
+  const names = appleCalNames();
+  return `<div class="applebox${inSheet ? ' insheet' : ''}"><div class="appleh">${ICAL}<span>애플 캘린더</span></div>${list.map(e => `<div class="arow"><i class="acal-dot" style="background:${appleCalColor(e.calendar_name, names)}"></i><span class="agrow">${esc(e.title)}${e.calendar_name ? `<small>${esc(e.calendar_name)}</small>` : ''}</span><span class="atime">${esc(appleWhen(e))}</span></div>`).join('')}</div>`;
 }
 const SB_LS = 'dot-supabase';
 function sbCfg() { try { return JSON.parse(localStorage.getItem(SB_LS) || '{}') || {}; } catch { return {}; } }
@@ -314,8 +376,12 @@ function appleSettings() {
     <label><span>동기화 토큰 <small>선택 · sync_key</small></span><input name="token" autocomplete="off" placeholder="예: yujeong" value="${esc(c.token || '')}"></label>
     <div class="sbrow"><button type="submit" class="sb-save">저장</button><button type="button" class="sb-sync" data-a="sbSync">지금 불러오기</button></div>
     <p class="sbinfo">${info}</p>
-    <p class="sbtip">아이폰 단축어가 매일 Supabase의 calendar_events 표로 일정을 보내면 여기서 불러와 캘린더에 은은하게 표시해요. 입력한 값은 이 기기에만 저장돼요.</p>
-  </form>`;
+    <p class="sbtip">아이폰 단축어가 매일 Supabase의 calendar_events 표로 일정을 보내면 여기서 불러와 캘린더에 제목·마스킹테이프로 표시해요. 입력한 값은 이 기기에만 저장돼요.</p>
+  </form>${appleColorSettings()}`;
+}
+function appleColorSettings() {
+  const names = appleCalNames(); if (!names.length) return '';
+  return `<div class="calcols"><span class="calcols-t">캘린더별 색상</span>${names.map(n => `<label class="calcol"><input type="color" data-i="calColor" data-d="${esc(n)}" value="${appleCalColor(n, names)}" aria-label="${esc(n)} 색상"><span>${esc(n)}</span></label>`).join('')}<p class="sbtip">단축어는 캘린더 색상 코드를 보내지 않아서 캘린더 이름별로 파스텔 색을 자동 배정해요. 원하는 색으로 바꿀 수 있어요.</p></div>`;
 }
 async function appleSync() {
   const c = sbCfg();
@@ -617,7 +683,7 @@ const views = {
   home() {
     const now = new Date(), k = key(now), list = S.todos[k] || [];
     const hl = S.habits.filter(h => !h.archived), due = hl.filter(h => scheduled(h, now)).length, hdone = hl.filter(h => (((h.marks || {})[k]) || 0) === 1).length;
-    return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2)}</section>
+    return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2, null, 2)}</section>
     <section class="blank"></section>
     <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section><section class="sec">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section></div>
     <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
@@ -798,7 +864,7 @@ function showPop(p, anchor) {
   pop.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px';
 }
 document.addEventListener('click', e => {
-  if ($('#pop').hidden || e.target.closest('#pop, .tape')) return;
+  if ($('#pop').hidden || e.target.closest('#pop, .tape, .ev')) return;
   hidePop(); e.stopPropagation(); e.preventDefault();
 }, true);
 $('#main').addEventListener('scroll', hidePop);
@@ -1099,6 +1165,7 @@ document.addEventListener('change', e => {
   }
   if (el && el.id === 'mDate' && mDraft && el.value) mDraft.date = el.value;
   if (el && el.id === 'fxDay' && fxDraft) fxDraft.day = Math.max(1, Math.min(31, Number(String(el.value).replace(/[^0-9]/g, '')) || 1));
+  if (el && el.dataset && el.dataset.i === 'calColor' && el.dataset.d != null) { S.calColors ||= {}; S.calColors[el.dataset.d] = el.value; save(); refresh(); }
 });
 
 /* ---------- 백업 ---------- */
@@ -1169,6 +1236,8 @@ function migrate(data) {
   next.moneyAssets = (Array.isArray(next.moneyAssets) && next.moneyAssets.length ? next.moneyAssets : assetDefaults()).filter(a => a && a.name).map(a => ({ id: a.id || uid(), name: String(a.name) }));
   if (!next.moneyAssets.length) next.moneyAssets = assetDefaults();
   next.fixed = Array.isArray(next.fixed) ? next.fixed : [];
+  next.calColors = (next.calColors && typeof next.calColors === 'object') ? next.calColors : {};
+  (next.plans || []).forEach(p => { if (!['tape', 'box', 'arrow'].includes(p.style)) p.style = 'tape'; });
   next.fixed.forEach(f => {
     f.posted ||= {}; f.paused = !!f.paused;
     f.cycle = ['monthly', 'weekly', 'yearly'].includes(f.cycle) ? f.cycle : 'monthly';
@@ -1463,7 +1532,8 @@ document.addEventListener('submit', e => {
   if (f.dataset.f === 'plan') {
     if (!v.t.trim()) return;
     const [start, end] = [v.start, v.end].sort();
-    const next = {title:v.t.trim(), memo:v.memo.trim(), start, end, color:Number(v.color)};
+    const style = PLAN_STYLES.some(([s]) => s === v.style) ? v.style : 'tape';
+    const next = {title:v.t.trim(), memo:v.memo.trim(), start, end, color:Number(v.color), style};
     const old = S.plans.find(p => p.id === v.id);
     if (old) { Object.assign(old, next); save(); closeSheet(); render(); return; }
     S.plans.push({id:uid(), ...next});
