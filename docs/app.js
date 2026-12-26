@@ -86,16 +86,13 @@ const freqOf = h => h.freq || {t:'daily'};
 const scheduled = (h, d) => { const f = freqOf(h); return f.t === 'days' ? (f.days || []).includes(d.getDay()) : true; };
 const hViewMode = () => (S.ui && S.ui.habitView === 'week' ? 'week' : 'month');
 function habitMonth(h, y, m) {
-  const today = new Date(), days = new Date(y, m + 1, 0).getDate();
-  const cur = today.getFullYear() === y && today.getMonth() === m;
-  const lastDay = cur ? Math.min(today.getDate(), days) : days;
-  const f = freqOf(h), startK = h.start || '';
+  const days = new Date(y, m + 1, 0).getDate();
+  const f = freqOf(h);
   let done = 0, target = 0;
   const weeks = new Set();
-  for (let d = 1; d <= lastDay; d++) {
+  for (let d = 1; d <= days; d++) {
     const k = `${y}-${pad(m + 1)}-${pad(d)}`, dt = new Date(y, m, d);
-    if (((h.marks || {})[k] || 0) === 1) done++;
-    if (k < startK) continue;
+    if ((((h.marks || {})[k]) || 0) === 1) done++;
     if (f.t === 'days') { if ((f.days || []).includes(dt.getDay())) target++; }
     else if (f.t === 'week') weeks.add(key(weekStart(dt)));
     else target++;
@@ -835,6 +832,12 @@ document.addEventListener('contextmenu', e => {
 document.addEventListener('click', e => {
   if (Date.now() - lpFiredAt < 600) { e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
+// 키보드/스크린리더 활성화(click detail 0)도 짧게 누르기로 처리
+document.addEventListener('click', e => {
+  if (e.detail !== 0) return;
+  const el = e.target.closest && e.target.closest('.hcell[data-h], .hchip[data-h]');
+  if (el && !deco) toggleHabit(el.dataset.h, el.dataset.d);
+});
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'ftype') {
