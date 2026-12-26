@@ -2147,7 +2147,7 @@ document.addEventListener('submit', e => {
     S.plans.push({id:uid(), ...next});
   }
   if (f.dataset.f === 'text') {
-    const m = $('#main');
+    const old = curList().find(x => x.id === v.id);
     if (!v.t.trim()) return;
     if (old) old.text = v.t.trim();
     else { const pos = stickerDropPos(); curListW().push({id:v.id, text:v.t.trim(), x:pos.x, y:pos.y, w:.045, r:0, ink:0}); }
