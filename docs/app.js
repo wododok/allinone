@@ -290,9 +290,13 @@ function appleBlock(k, inSheet) {
 const SB_LS = 'dot-supabase';
 function sbCfg() { try { return JSON.parse(localStorage.getItem(SB_LS) || '{}') || {}; } catch { return {}; } }
 function sbSaveCfg(c) { try { localStorage.setItem(SB_LS, JSON.stringify(c)); } catch {} }
+// 붙여넣은 주소가 .../rest/v1/ 나 끝 슬래시여도 Base URL만 남김
+const sbBase = u => String(u || '').trim().replace(/\/+$/, '').replace(/\/rest\/v1$/i, '').replace(/\/+$/, '');
+// 구형 JWT(eyJ…) anon key일 때만 Authorization을 붙임. 신형 sb_publishable_… 는 apikey 헤더만.
+const sbHeaders = key => { const h = { apikey: key, Accept: 'application/json' }; if (/^eyJ/.test(key)) h.Authorization = `Bearer ${key}`; return h; };
 function sbCollect(form) {
   const c = sbCfg();
-  c.url = ((form.querySelector('[name=url]') || {}).value || '').trim().replace(/\/+$/, '');
+  c.url = sbBase(((form.querySelector('[name=url]') || {}).value || '').trim());
   c.key = ((form.querySelector('[name=key]') || {}).value || '').trim();
   c.token = ((form.querySelector('[name=token]') || {}).value || '').trim();
   sbSaveCfg(c); return c;
@@ -304,7 +308,7 @@ function appleSettings() {
   const info = c.lastAt ? `마지막 동기화 ${fmtWhen(c.lastAt)} · <b>${st}</b>${c.lastMsg ? ` · ${esc(c.lastMsg)}` : ''}` : '아직 동기화한 적이 없어요.';
   return `<form class="sbset" data-f="sbSave">
     <label><span>Project URL</span><input name="url" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></label>
-    <label><span>Anon Public Key</span><input name="key" autocomplete="off" placeholder="Supabase anon public key" value="${esc(c.key || '')}"></label>
+    <label><span>Publishable Key <small>또는 anon key</small></span><input name="key" autocomplete="off" placeholder="sb_publishable_… 또는 eyJ…" value="${esc(c.key || '')}"></label>
     <label><span>동기화 토큰 <small>선택 · sync_key</small></span><input name="token" autocomplete="off" placeholder="예: yujeong" value="${esc(c.token || '')}"></label>
     <div class="sbrow"><button type="submit" class="sb-save">저장</button><button type="button" class="sb-sync" data-a="sbSync">지금 불러오기</button></div>
     <p class="sbinfo">${info}</p>
@@ -313,17 +317,17 @@ function appleSettings() {
 }
 async function appleSync() {
   const c = sbCfg();
-  const base = (c.url || '').replace(/\/+$/, ''), key = c.key || '', tok = c.token || '';
-  if (!/^https?:\/\//.test(base) || !key) { c.lastStatus = 'error'; c.lastMsg = 'URL과 Anon Key를 입력해 주세요'; sbSaveCfg(c); refresh(); toast('Project URL과 Anon Key를 먼저 입력해 주세요'); return; }
+  const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
+  if (!/^https?:\/\//.test(base) || !key) { c.lastStatus = 'error'; c.lastMsg = 'URL과 Key를 입력해 주세요'; sbSaveCfg(c); refresh(); toast('Project URL과 Key를 먼저 입력해 주세요'); return; }
   c.lastStatus = 'loading'; c.lastMsg = ''; sbSaveCfg(c); refresh();
   try {
     let q = `${base}/rest/v1/calendar_events?select=*&order=start_at.asc`;
     if (tok) q += `&sync_key=eq.${encodeURIComponent(tok)}`;
-    const r = await fetch(q, { headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+    const r = await fetch(q, { headers: sbHeaders(key) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const rows = await r.json();
     if (!Array.isArray(rows)) throw new Error('응답 형식이 올바르지 않아요');
-    S.appleEvents = rows.filter(e => e && e.start_at).map(e => ({ id: String(e.id ?? uid()), title: String(e.title ?? ''), start_at: String(e.start_at), end_at: e.end_at ? String(e.end_at) : null, all_day: !!e.all_day, calendar_name: e.calendar_name ? String(e.calendar_name) : '', sync_key: e.sync_key ? String(e.sync_key) : '' }));
+    S.appleEvents = rows.filter(e => e && e.start_at).map(e => ({ id: String(e.id ?? uid()), title: String(e.title ?? ''), start_at: String(e.start_at), end_at: e.end_at ? String(e.end_at) : null, all_day: !!e.all_day, calendar_name: e.calendar_name ? String(e.calendar_name) : '', sync_key: e.sync_key ? String(e.sync_key) : '', updated_at: e.updated_at ? String(e.updated_at) : null }));
     await save();
     c.lastAt = new Date().toISOString(); c.lastStatus = 'ok'; c.lastMsg = `${S.appleEvents.length}개 일정`;
     sbSaveCfg(c); refresh(); toast(`애플 캘린더 ${S.appleEvents.length}개 일정을 불러왔어요`);
