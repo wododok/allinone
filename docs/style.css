@@ -46,10 +46,14 @@ main::-webkit-scrollbar{display:none}
 .day:nth-child(7){border-right:0}
 .day.out{color:var(--faint);border-top-color:var(--line)}
 .day.today b{background:var(--ink);color:#fff;border-radius:99px;padding:1px 5px;margin:-1px 0 0 -5px}
-.day b{font-weight:400}
-.day .dot{width:3px;height:3px;border-radius:9px;background:var(--ink);margin-top:3px}
-.tapes{position:absolute;left:0;right:0;top:29px;grid-auto-rows:14px;row-gap:2px;pointer-events:none}
-.tape{display:block;pointer-events:auto;text-align:left;height:14px;min-width:0;font-size:.65rem;line-height:14px;padding-left:5px;white-space:nowrap;overflow:hidden;color:#333}
+.day b{font-weight:400;flex:none}
+.day .dot{width:3px;height:3px;border-radius:9px;background:var(--ink);margin-top:3px;flex:none}
+/* 공휴일: 날짜 옆 작은 빨간 글씨 */
+.hday{color:#c84b4b;font-size:.7rem;font-weight:600;line-height:1.15;letter-spacing:-.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.day .hday{flex:0 1 auto;margin-top:1px}
+.compact .day .hday{font-size:.66rem}
+.full .day .hday{font-size:.74rem}
+.title .hday,.topbar .tb small .hday{margin-left:5px;font-size:.68rem}
 .more{font-size:.55rem;color:var(--sub);padding-left:7px;line-height:10px}
 .compact .day{height:72px}
 body.month #page{height:100%;padding-bottom:0}
@@ -122,13 +126,17 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 #stickers{position:absolute;inset:0;pointer-events:none;z-index:2}
 .sticker{position:absolute;transform-origin:center}
 .sticker.word{white-space:pre;text-align:center;line-height:1.4;padding:.2em .35em}
-#pop{position:fixed;z-index:4;width:200px;padding:18px 14px 8px;background:rgba(255,247,184,.88);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);box-shadow:0 6px 16px rgba(0,0,0,.12);overflow-wrap:anywhere}
-#pop i{position:absolute;top:-6px;left:50%;width:64px;height:14px;margin-left:-32px;opacity:.85;transform:rotate(-3deg)}
-#pop b,#pop small{display:block}
-#pop small{color:#777;font-size:.75rem}
-#pop p{margin-top:8px;white-space:pre-wrap;line-height:1.6;max-height:30dvh;overflow-y:auto}
-#pop div{display:flex;justify-content:flex-end;gap:14px;margin-top:6px}
-#pop button{font-size:.8rem;color:#777;min-height:28px}
+/* 일정 포퍼: 노란 네모 없이 반투명 유리 종이로 —색 점 + 제목 + 날짜·시간 + 메모 + 캘린더 이름 */
+.evpop{position:fixed;z-index:6;width:min(236px,calc(100vw - 24px));padding:10px 12px 9px;background:rgba(248,247,243,.92);-webkit-backdrop-filter:blur(12px) saturate(1.15);backdrop-filter:blur(12px) saturate(1.15);border:1px solid rgba(30,30,30,.1);border-radius:12px;box-shadow:0 10px 28px rgba(30,30,30,.10),0 1px 2px rgba(30,30,30,.05);overflow-wrap:anywhere}
+.evpop-h{display:flex;align-items:flex-start;gap:6px}
+.evpop-dot{width:8px;height:8px;border-radius:99px;flex:none;margin-top:.3em}
+.evpop-h b{font-size:.82rem;font-weight:800;letter-spacing:-.02em;line-height:1.4}
+.evpop-when{display:block;margin-top:4px;font-size:.7rem;color:var(--sub);font-variant-numeric:tabular-nums;line-height:1.45}
+.evpop-memo{margin-top:5px;font-size:.7rem;color:var(--sub);line-height:1.6;white-space:pre-wrap;max-height:30dvh;overflow-y:auto}
+.evpop-cal{display:inline-block;margin-top:6px;font-size:.62rem;color:var(--faint);letter-spacing:.02em}
+.evpop-acts{display:flex;justify-content:flex-end;gap:14px;margin-top:7px;padding-top:6px;border-top:1px solid var(--line)}
+.evpop-acts button{font-size:.72rem;color:var(--sub);min-height:26px;padding:0 2px}
+.evpop-acts button:last-child{color:#a25a5a}
 .sticker img{display:block;width:100%;-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body.deco #page{touch-action:none;user-select:none;-webkit-user-select:none}
 body.deco #view{pointer-events:none}
@@ -231,11 +239,13 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 /* 해빗 폼·메뉴·메모 시트 */
 .hform{padding:4px var(--pad) 10px;display:flex;flex-direction:column;gap:11px}
 .hfrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.hfemoji{align-items:flex-start}
-.hfemo{width:52px;height:52px;border:1px solid var(--line);border-radius:14px;text-align:center;font-size:1.55rem;background:#EFECE4;flex:none;padding:0}
-.epal{display:flex;flex-wrap:wrap;gap:3px;flex:1;min-width:0}
-.epal .ep{width:31px;height:31px;border-radius:9px;font-size:1.05rem;display:flex;align-items:center;justify-content:center;opacity:.68;padding:0}
-.epal .ep.sel{background:#EFECE4;opacity:1;outline:1px solid var(--ink)}
+/* 이모지 직접 입력: 큰 원형 미리보기 겸 입력칸 */
+.hfemoji-top{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0 4px;align-self:stretch}
+.hfemo-lbl{font-size:.66rem;font-weight:700;color:var(--sub);letter-spacing:.04em}
+.hfemo{width:78px;height:78px;border:1px solid var(--line);border-radius:99px;text-align:center;font-size:2.3rem;line-height:1;background:#EFECE4;flex:none;padding:0;caret-color:transparent}
+.hfemo:focus{outline:1.5px solid var(--ink);outline-offset:2px;background:#FBF9F4}
+.hfemo::placeholder{opacity:.5}
+.hfemo-tip{font-size:.64rem;color:var(--sub);letter-spacing:.01em}
 .hfin{width:100%;height:40px;border-bottom:1px solid var(--line);font-size:.9rem}
 .hfl{color:var(--sub);font-size:.72rem;font-weight:700;flex:none;min-width:44px}
 .hfsel{border-bottom:1px solid var(--line);height:34px;font-size:.82rem;padding-right:14px;background:transparent}
@@ -537,21 +547,17 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 /* ===== v14: 달력 일정 표시 개선(제목·마스킹테이프·네모·화살표) ===== */
 .evlanes{position:absolute;left:0;right:0;top:25px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:15px;row-gap:2px;pointer-events:none}
 .evwrap{display:flex;min-width:0;pointer-events:none}
-.ev{pointer-events:auto;display:flex;align-items:center;width:100%;min-width:0;height:15px;margin:0 2px;padding:0 5px;border-radius:3px;font-size:.6rem;font-weight:600;line-height:15px;letter-spacing:-.02em;color:#2c2a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
-.ev > span,.ev > b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ev em{flex:none;font-style:normal;font-weight:600;font-size:.54rem;color:var(--sub);margin-right:3px;font-variant-numeric:tabular-nums}
+.ev{pointer-events:auto;display:flex;align-items:center;justify-content:center;width:100%;min-width:0;height:15px;margin:0 2px;padding:0 5px;border-radius:3px;font-size:.6rem;font-weight:600;line-height:15px;letter-spacing:-.02em;color:#2c2a24;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.ev > span,.ev > b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 .ev.tape{background:var(--ev-bg)}
 .ev.tape.cl{border-top-left-radius:0;border-bottom-left-radius:0}
 .ev.tape.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .ev.apple.tape{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .ev.apple.single{background:var(--ev-bg);border-left:3px solid var(--ev-edge);padding-left:4px;border-radius:3px}
-.ev.box{background:transparent;border:1px solid var(--ev-edge);color:var(--ink);border-radius:4px}
-.ev.box.cl{border-left-color:transparent;border-top-left-radius:0;border-bottom-left-radius:0}
-.ev.box.cr{border-right-color:transparent;border-top-right-radius:0;border-bottom-right-radius:0}
 .ev.arrow{background:transparent;border:0;padding:0 2px;gap:3px;color:var(--ink)}
 .ev.arrow .ar-line{flex:1;height:0;border-top:1px solid var(--ev-edge)}
 .ev.arrow .ar-l,.ev.arrow .ar-r{flex:none;font-style:normal;font-size:.58rem;line-height:1;color:var(--ev-edge)}
-.ev.arrow b{font-size:.6rem;font-weight:700;white-space:nowrap}
+.ev.arrow b{font-size:.6rem;font-weight:700;white-space:nowrap;text-align:center}
 .ev:active{opacity:.6}
 .evlanes .more{font-size:.55rem;line-height:15px;color:var(--sub);padding-left:7px}
 /* 설정: 캘린더별 색상 */
@@ -763,7 +769,6 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 /* 먼슬리(전체 화면) 달력: 행이 넓으니 일정 띠·글씨를 조금 더 크게 */
 .full .evlanes{top:29px;grid-auto-rows:20px;row-gap:3px}
 .full .ev{height:20px;line-height:20px;font-size:.68rem;padding:0 7px;border-radius:5px;margin:0 3px}
-.full .ev em{font-size:.58rem}
 .full .ev.arrow b{font-size:.68rem}
 .full .ev.arrow .ar-l,.full .ev.arrow .ar-r{font-size:.66rem}
 .full .evlanes .more{line-height:16px;font-size:.6rem}

@@ -29,9 +29,9 @@ const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria
 const topbar = (t, sub = '', withArrows = true, withDeco = false) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}${withDeco ? `<button class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button>` : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
-const PLAN_STYLES = [['tape', '테이프'], ['box', '네모'], ['arrow', '화살표']];
+const PLAN_STYLES = [['tape', '테이프'], ['arrow', '화살표']];
 const PLAN_EDGE = ['#9a7fa3', '#b09a45', '#6f9a55', '#5673a8', '#b5638f', '#6f9296', '#a0937a'];
-const planStyleOf = p => (['tape', 'box', 'arrow'].includes(p.style) ? p.style : 'tape');
+const planStyleOf = p => (p && p.style === 'arrow' ? 'arrow' : 'tape');
 const hexRgba = (hex, a) => { const n = parseInt(String(hex).replace('#', ''), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 function calSegs(wKeys) {
   const a = wKeys[0], b = wKeys[6], segs = [];
@@ -47,31 +47,36 @@ function calSegs(wKeys) {
   }
   const names = appleCalNames();
   for (const e of S.appleEvents || []) {
+    if (isHolidayCal(e.calendar_name)) continue; // 공휴일은 띠/칩 대신 날짜 옆 빨간 글씨로만 표시
     const sp = appleSpan(e); if (!sp || sp.ek < a || sp.sk > b) continue;
     const c = appleCalColor(e.calendar_name, names);
-    push({ kind: 'apple', id: e.id, title: e.title, start: sp.sk, end: sp.ek, multi: sp.sk !== sp.ek, allDay: sp.allDay, cal: e.calendar_name || '', style: 'tape', color: c, edge: c, time: sp.allDay ? '' : kstTime(e.start_at) });
+    push({ kind: 'apple', id: e.id, title: e.title, start: sp.sk, end: sp.ek, multi: sp.sk !== sp.ek, allDay: sp.allDay, cal: e.calendar_name || '', style: 'tape', color: c, edge: c });
   }
   segs.sort((x, y) => (Number(y.multi) - Number(x.multi)) || ((y.cb - y.ca) - (x.cb - x.ca)) || (x.ca - y.ca) || String(x.title).localeCompare(String(y.title)));
   return segs;
 }
 function calEvHtml(s) {
   const cls = ['ev', s.kind, s.style, s.multi ? 'multi' : 'single', s.contL ? 'cl' : 'sl', s.contR ? 'cr' : 'sr'].join(' ');
-  const attrs = s.kind === 'plan' ? `data-a="plan" data-v="${esc(s.id)}"` : `data-a="day" data-v="${esc(s.start)}"`;
+  const attrs = s.kind === 'plan' ? `data-a="plan" data-v="${esc(s.id)}"` : `data-a="ev" data-v="${esc(s.id)}"`;
   const title = esc(s.title || '');
   const bg = s.kind === 'apple' ? (s.multi ? hexRgba(s.color, .86) : hexRgba(s.color, .30)) : (s.style === 'tape' ? hexRgba(s.color, .88) : 'transparent');
   const st = `--ev:${s.color};--ev-edge:${s.edge};--ev-bg:${bg}`;
   const label = s.kind === 'plan' ? `${title} · ${s.start === s.end ? '' : range(s) + ' '}일정` : `${title}${s.cal ? ' · ' + esc(s.cal) : ''} (애플 캘린더)`;
   if (s.kind === 'plan' && s.style === 'arrow') return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}"><i class="ar-l" aria-hidden="true">←</i><i class="ar-line" aria-hidden="true"></i><b>${title}</b><i class="ar-line" aria-hidden="true"></i><i class="ar-r" aria-hidden="true">→</i></button>`;
-  if (s.kind === 'apple' && !s.multi) return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}">${s.time ? `<em>${esc(s.time)}</em>` : ''}<span>${title}</span></button>`;
   return `<button class="${cls}" ${attrs} style="${st}" title="${label}" aria-label="${label}"><span>${title}</span></button>`;
 }
+/* 공휴일(애플 캘린더 이름에 공휴일/Holiday 포함): 날짜 숫자 옆에 작은 빨간 글씨로만 표시 */
+function holidayOn(k) {
+  return (S.appleEvents || []).filter(e => isHolidayCal(e.calendar_name)).filter(e => { const sp = appleSpan(e); return !!sp && sp.sk <= k && k <= sp.ek; });
+}
+const holidayTag = k => { const h = holidayOn(k)[0]; return h ? `<span class="hday">${esc(h.title)}</span>` : ''; };
 function calendar(start, weeks, month, max = 3) {
   let h = '<div class="dow">' + ['MON','TUE','WED','THU','FRI','SAT','SUN'].map(d => `<span>${d}</span>`).join('') + '</div>';
   for (let w = 0; w < weeks; w++) {
     const days = Array.from({length:7}, (_, i) => add(start, w * 7 + i)), keys = days.map(key);
     h += '<div class="week"><div class="days">' + days.map((d, i) => {
-      const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length;
-      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
+      const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length, hol = holidayOn(k)[0];
+      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${hol ? `<span class="hday">${esc(hol.title)}</span>` : ''}${has ? '<i class="dot"></i>' : ''}</button>`;
     }).join('') + '</div>';
     // 주간 이벤트 레인: 여러 날 일정·당일 일정 모두 위에서부터 차례로 쌓고, 넘치면 +N
     const segs = calSegs(keys), lanes = [], hidden = Array(7).fill(0);
@@ -99,7 +104,17 @@ const todos = k => (S.todos[k] || []).map(t =>
 
 /* ---------- 해빗 엔진 ---------- */
 const EMOJI_FALLBACK = ['🌿','💧','🏃','📖','🧘','☕','✍️','🌙'];
-const EMOJI_PALETTE = ['💧','🏃','📖','🧘','💊','🥗','🛏️','✍️','☕','🎧','🌿','🧹','🧴','🚶','💪','🎨','🧠','☀️','🌙','🍎','🚭','💰','📝','🪥','🧺','🐾','🎹','🛒','🙏','📵'];
+/* 이모지 직접 입력값에서 마지막 이모지 하나만 뽑는다(ZWJ·피부색·기본 이모지·키캡 포함) */
+const EMOJI_PICK = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|[0-9#*]\u{FE0F}?\u{20E3}|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}][\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]?(?:\u{200D}[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}][\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)*)/gu;
+function hasEmoji(str) { const m = String(str ?? '').match(EMOJI_PICK); return !!(m && m.length); }
+function lastEmojiOf(str) {
+  const s = String(str ?? '').trim();
+  if (!s) return '';
+  const m = s.match(EMOJI_PICK);
+  if (m && m.length) return m[m.length - 1];
+  const cp = Array.from(s);
+  return cp[cp.length - 1] || '';
+}
 function guessEmoji(name, i = 0) {
   const n = String(name || '');
   if (/물|마시|수분|음수/.test(n)) return '💧';
@@ -319,13 +334,22 @@ function appleSpan(e) {
 }
 const APPLE_PALETTE = ['#9db1da', '#cbb8ce', '#cdf0a8', '#f4eca8', '#f29bd2', '#cddadb', '#dfd9c6', '#b9d7cc', '#f3c9a8', '#c7c3e6'];
 const APPLE_HOLIDAY = '#e7b3b3';
+/* 유정님이 실제로 쓰는 iCloud 캘린더 색(파스텔) 그대로 매칭. 설정에서 바꾸면 S.calColors가 우선한다. */
+const APPLE_CAL_DEFAULTS = { '일정': '#E5EFFA', '회사': '#FFF4B8', '비일상': '#ECEBF1' };
+const APPLE_RETIRED = '#EFE9DF'; // 더 이상 쓰지 않는 '플뿌'는 기록을 남기되 은은한 베이지로만
+const APPLE_ICLOUD_DEFAULT = '#d9d2e3'; // 기본 iCloud '캘린더'(보라) — 설정에서는 숨기고 기존 기록만 연한 보라로
 const isHolidayCal = n => /공휴일|holiday/i.test(String(n || ''));
+const isRetiredCal = n => /플뿌/.test(String(n || ''));
+const isHiddenCalSetting = n => isHolidayCal(n) || isRetiredCal(n) || String(n || '').trim() === '캘린더';
 function appleCalNames() { const set = new Set(); for (const e of S.appleEvents || []) if (e.calendar_name) set.add(e.calendar_name); return [...set]; }
 function appleCalColor(name, names) {
   const key = name || '';
   const ov = S.calColors && S.calColors[key]; if (ov) return ov;
   if (isHolidayCal(key)) return APPLE_HOLIDAY;
-  const list = (names || appleCalNames()).filter(n => !isHolidayCal(n));
+  if (APPLE_CAL_DEFAULTS[key]) return APPLE_CAL_DEFAULTS[key];
+  if (isRetiredCal(key)) return APPLE_RETIRED;
+  if (String(key).trim() === '캘린더') return APPLE_ICLOUD_DEFAULT;
+  const list = (names || appleCalNames()).filter(n => !isHiddenCalSetting(n) && !APPLE_CAL_DEFAULTS[n]);
   const i = Math.max(0, list.indexOf(key));
   return APPLE_PALETTE[i % APPLE_PALETTE.length];
 }
@@ -347,7 +371,7 @@ function appleWhen(e) {
   return fmtApple(e);
 }
 function appleBlock(k, inSheet) {
-  const list = appleOn(k); if (!list.length) return '';
+  const list = appleOn(k).filter(e => !isHolidayCal(e.calendar_name)); if (!list.length) return '';
   const names = appleCalNames();
   return `<div class="applebox${inSheet ? ' insheet' : ''}"><div class="appleh">${ICAL}<span>애플 캘린더</span></div>${list.map(e => `<div class="arow"><i class="acal-dot" style="background:${appleCalColor(e.calendar_name, names)}"></i><span class="agrow">${esc(e.title)}${e.calendar_name ? `<small>${esc(e.calendar_name)}</small>` : ''}</span><span class="atime">${esc(appleWhen(e))}</span></div>`).join('')}</div>`;
 }
@@ -380,8 +404,8 @@ function appleSettings() {
   </form>${appleColorSettings()}`;
 }
 function appleColorSettings() {
-  const names = appleCalNames(); if (!names.length) return '';
-  return `<div class="calcols"><span class="calcols-t">캘린더별 색상</span>${names.map(n => `<label class="calcol"><input type="color" data-i="calColor" data-d="${esc(n)}" value="${appleCalColor(n, names)}" aria-label="${esc(n)} 색상"><span>${esc(n)}</span></label>`).join('')}<p class="sbtip">단축어는 캘린더 색상 코드를 보내지 않아서 캘린더 이름별로 파스텔 색을 자동 배정해요. 원하는 색으로 바꿀 수 있어요.</p></div>`;
+  const names = appleCalNames().filter(n => !isHiddenCalSetting(n)); if (!names.length) return '';
+  return `<div class="calcols"><span class="calcols-t">캘린더별 색상</span>${names.map(n => `<label class="calcol"><input type="color" data-i="calColor" data-d="${esc(n)}" value="${appleCalColor(n, names)}" aria-label="${esc(n)} 색상"><span>${esc(n)}</span></label>`).join('')}<p class="sbtip">단축어는 캘린더 색상 코드를 보내지 않아서 캘린더 이름별로 쓰고 있는 파스텔 색에 맞춰 두었어요. 원하는 색으로 바꿀 수 있어요.</p></div>`;
 }
 async function appleSync() {
   const c = sbCfg();
@@ -704,7 +728,7 @@ const views = {
   },
   day() {
     const d = cursor, k = key(d);
-    return topbar(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, `${DOW[d.getDay()]}요일 · ${d.getFullYear()}`) + appleBlock(k, false) + `<section class="sec daypage"><textarea class="diary full" data-i="diary" data-d="${k}" placeholder="오늘은…" aria-label="${long(d)} 일기">${esc(S.diary[k])}</textarea></section>`;
+    return topbar(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, `${DOW[d.getDay()]}요일 · ${d.getFullYear()}${holidayTag(k)}`) + appleBlock(k, false) + `<section class="sec daypage"><textarea class="diary full" data-i="diary" data-d="${k}" placeholder="오늘은…" aria-label="${long(d)} 일기">${esc(S.diary[k])}</textarea></section>`;
   },
   month() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1);
@@ -795,7 +819,7 @@ function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); 
 function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; }
 function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 
-const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('diary')}<div class="sheetpad">${diaryBox(k)}</div>`;
+const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
   ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">종이 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div><p class="bghint themetip">종이 플랫은 지금의 미색 노트 디자인 그대로, 소프트 뉴모피즘은 은은한 그림자로 카드와 버튼에 입체감을 줘요. 배경 사진을 넣으면 그림자 대신 종이 카드로 자연스럽게 바뀌여요.</p>
@@ -882,20 +906,36 @@ async function shrink(file, max, type) {
   finally { URL.revokeObjectURL(src); }
 }
 
-/* ---------- 일정 메모지 ---------- */
-function hidePop() { $('#pop').hidden = true; }
-function showPop(p, anchor) {
-  const pop = $('#pop');
-  pop.innerHTML = `<i style="background:${COLORS[p.color] || COLORS[0]}"></i><b>${esc(p.title)}</b><small>${range(p)}</small>${p.memo ? `<p>${esc(p.memo)}</p>` : ''}<div><button data-a="planEdit" data-v="${esc(p.id)}">수정</button><button data-a="planDel" data-v="${esc(p.id)}">삭제</button></div>`;
+/* ---------- 일정 팝오버(등록된 일정만 깔끔하게) ---------- */
+const dayLabel = k => { const d = date(k); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`; };
+const planWhen = p => p.start === p.end ? dayLabel(p.start) : `${dayLabel(p.start)} – ${dayLabel(p.end)}`;
+function appleWhenFull(e, sp = appleSpan(e)) {
+  if (!sp) return '';
+  const dayPart = sp.sk === sp.ek ? dayLabel(sp.sk) : `${dayLabel(sp.sk)} – ${dayLabel(sp.ek)}`;
+  if (e.all_day) return `${dayPart} · 종일`;
+  const t = fmtApple(e);
+  return t ? `${dayPart} · ${t}` : dayPart;
+}
+function hidePop() { const pop = $('#evpop'); if (pop) pop.hidden = true; }
+function showEvPop(s, anchor) {
+  const pop = $('#evpop'); if (!pop || !s) return;
+  pop.innerHTML = `<div class="evpop-h"><i class="evpop-dot" style="background:${esc(s.color)}"></i><b>${esc(s.title)}</b></div>${s.when ? `<small class="evpop-when">${esc(s.when)}</small>` : ''}${s.memo ? `<p class="evpop-memo">${esc(s.memo)}</p>` : ''}${s.cal ? `<small class="evpop-cal">${esc(s.cal)}</small>` : ''}${s.kind === 'plan' ? `<div class="evpop-acts"><button type="button" data-a="planEdit" data-v="${esc(s.id)}">수정</button><button type="button" data-a="planDel" data-v="${esc(s.id)}">삭제</button></div>` : ''}`;
   pop.hidden = false;
   const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-  pop.style.left = Math.min(innerWidth - w - 12, Math.max(12, r.left + r.width / 2 - w / 2)) + 'px';
-  pop.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 8 : r.bottom + 8) + 'px';
+  const ar = $('#app') && $('#app').getBoundingClientRect ? $('#app').getBoundingClientRect() : null;
+  const colL = ar && ar.width ? ar.left : 0, colR = ar && ar.width ? ar.right : innerWidth;
+  const minL = Math.max(8, colL + 8), maxL = Math.max(minL, colR - 8 - w);
+  pop.style.left = Math.round(Math.max(minL, Math.min(maxL, r.left + r.width / 2 - w / 2))) + 'px';
+  let top = r.bottom + 6;
+  if (top + h > innerHeight - 8) top = r.top - h - 6;
+  pop.style.top = Math.round(Math.max(8, top)) + 'px';
 }
 document.addEventListener('click', e => {
-  if ($('#pop').hidden || e.target.closest('#pop, .tape, .ev')) return;
+  const pop = $('#evpop');
+  if (!pop || pop.hidden || e.target.closest('#evpop, .ev')) return;
   hidePop(); e.stopPropagation(); e.preventDefault();
 }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' || e.key === 'Esc') hidePop(); });
 $('#main').addEventListener('scroll', hidePop);
 
 /* ---------- 글자 스티커 ---------- */
@@ -914,10 +954,11 @@ function habFormSheet(id) {
   return `${title(h ? '목표 수정' : '새 목표', '<button data-a="close">닫기</button>')}
   <form class="hform" data-f="habitSave">
     <input type="hidden" name="id" value="${h ? esc(h.id) : ''}">
-    <div class="hfrow hfemoji">
-      <input name="emoji" class="hfemo" value="${esc(em)}" maxlength="4" aria-label="이모지" autocomplete="off">
-      <div class="epal">${EMOJI_PALETTE.map(e => `<button type="button" class="ep${e === em ? ' sel' : ''}" data-a="pickEmoji" data-v="${e}">${e}</button>`).join('')}</div>
-    </div>
+    <label class="hfemoji-top">
+      <span class="hfemo-lbl">이모지</span>
+      <input name="emoji" class="hfemo" value="${esc(em)}" inputmode="text" enterkeyhint="done" placeholder="🙂" aria-label="이모지 직접 입력" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hfemo-tip">눌러서 키보드에서 이모지 입력</span>
+    </label>
     <input name="name" class="hfin" placeholder="목표 이름 (예: 물 마시기)" value="${h ? esc(h.name) : ''}" required autocomplete="off">
     <div class="hfrow"><span class="hfl">빈도</span>
       <select name="ftype" class="hfsel"><option value="daily"${f.t === 'daily' ? ' selected' : ''}>매일</option><option value="week"${f.t === 'week' ? ' selected' : ''}>주 N회</option><option value="days"${f.t === 'days' ? ' selected' : ''}>요일 지정</option></select>
@@ -1271,7 +1312,7 @@ function migrate(data) {
   if (data.bgAlpha == null && data.dim != null && Number.isFinite(+data.dim)) next.bgAlpha = Math.max(30, Math.min(95, 100 - (+data.dim))); // 예전 '흰색 덮개'(dim) → 톤/카드 불투명도로 이전
   next.bgAlpha = Math.max(30, Math.min(95, Number.isFinite(+next.bgAlpha) ? +next.bgAlpha : 78));
   next.theme = data.theme === 'neu' || (next.ui && next.ui.theme === 'neu') ? 'neu' : 'flat';
-  (next.plans || []).forEach(p => { if (!['tape', 'box', 'arrow'].includes(p.style)) p.style = 'tape'; });
+  (next.plans || []).forEach(p => { if (!['tape', 'arrow'].includes(p.style)) p.style = 'tape'; });
   next.fixed.forEach(f => {
     f.posted ||= {}; f.paused = !!f.paused;
     f.cycle = ['monthly', 'weekly', 'yearly'].includes(f.cycle) ? f.cycle : 'monthly';
@@ -1353,7 +1394,18 @@ const actions = {
     openDay = null; render();
   },
   today() { cursor = new Date(); openDay = null; moneyCalSel = ''; render(); },
-  plan(v, el) { showPop(S.plans.find(p => p.id === v), el); },
+  plan(v, el, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const p = S.plans.find(x => x.id === v); if (!p) return;
+    const ci = Math.max(0, Math.min(COLORS.length - 1, +p.color || 0));
+    showEvPop({ kind: 'plan', id: p.id, title: p.title, color: COLORS[ci], when: planWhen(p), memo: p.memo || '' }, el);
+  },
+  ev(v, el, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const a = (S.appleEvents || []).find(x => x.id === v); if (!a) return;
+    const sp = appleSpan(a); if (!sp) return;
+    showEvPop({ kind: 'apple', id: a.id, title: a.title, color: appleCalColor(a.calendar_name, appleCalNames()), when: appleWhenFull(a, sp), memo: '', cal: a.calendar_name || '' }, el);
+  },
   planEdit(v) { hidePop(); showSheet(() => { const p = S.plans.find(x => x.id === v); return `${title('일정 수정', '<button data-a="close">닫기</button>')}${p ? planForm(p.start, p) : ''}`; }); },
   planDel(v) { S.plans = S.plans.filter(p => p.id !== v); save(); hidePop(); refresh(); },
   newText() { showSheet(textSheet(uid())); },
@@ -1374,11 +1426,6 @@ const actions = {
   hNew() { showSheet(() => habFormSheet('')); },
   hMenu(v) { showSheet(() => habMenuSheet(v)); },
   hEdit(v) { showSheet(() => habFormSheet(v)); },
-  pickEmoji(v, el) {
-    const form = el.closest('form'); if (!form) return;
-    const inp = form.querySelector('[name=emoji]'); if (inp) inp.value = v;
-    form.querySelectorAll('.epal .ep').forEach(b => b.classList.toggle('sel', b === el));
-  },
   hUp(v) { hMoveOrder(v, -1); },
   hDown(v) { hMoveOrder(v, 1); },
   hArchive(v) { const h = S.habits.find(x => x.id === v); if (!h) return; h.archived = true; save(); closeSheet(); render(); toast('보관했어요'); },
@@ -1556,7 +1603,7 @@ function hMoveOrder(id, dir) {
   [S.habits[a], S.habits[b]] = [S.habits[b], S.habits[a]];
   save(); closeSheet(); render();
 }
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) actions[el.dataset.a](el.dataset.v, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) actions[el.dataset.a](el.dataset.v, el, e); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, k = f.dataset.d, v = Object.fromEntries(new FormData(f));
@@ -1636,7 +1683,7 @@ document.addEventListener('submit', e => {
   if (f.dataset.f === 'habitSave') {
     const name = (v.name || '').trim(); if (!name) return;
     const old = v.id ? S.habits.find(x => x.id === v.id) : null;
-    const emoji = (v.emoji || '').trim() || guessEmoji(name, old ? S.habits.indexOf(old) : S.habits.length);
+    const emoji = lastEmojiOf(v.emoji) || guessEmoji(name, old ? S.habits.indexOf(old) : S.habits.length);
     let freq = {t:'daily'};
     if (v.ftype === 'week') freq = {t:'week', n:Math.min(7, Math.max(1, Number(v.fn) || 3))};
     if (v.ftype === 'days') {
@@ -1689,6 +1736,11 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target, type = el.dataset.i;
+  if (el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) {
+    const raw = el.value;
+    if (hasEmoji(raw)) { const pick = lastEmojiOf(raw); if (pick && pick !== raw) el.value = pick; }
+    return;
+  }
   if (el.id === 'mAmt') { const n = el.value.replace(/[^0-9]/g, '').slice(0, 12); el.value = n ? Number(n).toLocaleString('ko-KR') : ''; if (mDraft) mDraft.amount = n ? Number(n) : 0; return; }
   if (el.id === 'fxAmt') { const n = el.value.replace(/[^0-9]/g, '').slice(0, 12); el.value = n ? Number(n).toLocaleString('ko-KR') : ''; if (fxDraft) fxDraft.amount = n ? Number(n) : 0; return; }
   if (el.id === 'mMemo') { if (mDraft) mDraft.memo = el.value; return; }
@@ -1730,6 +1782,14 @@ $('#fFont').onchange = async e => {
   refresh();
 };
 addEventListener('resize', () => curList().forEach(place));
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
+});
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if (el && el.classList && el.classList.contains('hfemo')) { try { el.select(); } catch {} }
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); } });
 
 (async () => {
