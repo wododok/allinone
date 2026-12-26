@@ -11,9 +11,12 @@ const INKS = ['#1E1E1E','#ffffff','#8d8d8d','#c2708f','#5573a8','#6f8f5f'];
 const COLORS = ['#cbb8ce','#f4eca8','#cdf0a8','#9db1da','#f29bd2','#cddadb','#dfd9c6'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
-const fresh = () => ({diary:{}, plans:[], todos:{}, habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, scale:1, dim:50, fontName:''});
+const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
+function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], scale:1, dim:50, fontName:'', ui:{habitView:'month'}});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
+let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null;
 const urls = {};
 const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.'));
 
@@ -23,7 +26,7 @@ const head = (t, r = '', link = '', scrollTo = '') => link
   ? `<button class="head tap" data-a="tab" data-v="${link}"${scrollTo ? ` data-s="${scrollTo}"` : ''}><h2>${t}</h2><span class="meta">${r}<i class="chev" aria-hidden="true">›</i></span></button>`
   : `<div class="head"><h2>${t}</h2><span class="meta">${r}</span></div>`;
 const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div>`;
-const topbar = (t, sub = '', withArrows = true) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}</div></div>`;
+const topbar = (t, sub = '', withArrows = true, withDeco = false) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}${withDeco ? `<button class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button>` : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
 function calendar(start, weeks, month, max = 3) {
@@ -32,7 +35,7 @@ function calendar(start, weeks, month, max = 3) {
     const days = Array.from({length:7}, (_, i) => add(start, w * 7 + i)), keys = days.map(key);
     h += '<div class="week"><div class="days">' + days.map((d, i) => {
       const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length;
-      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}</button>`;
+      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${has ? '<i class="dot"></i>' : ''}${appleOn(k).length ? '<i class="adot" aria-label="애플 캘린더 일정"></i>' : ''}</button>`;
     }).join('') + '</div><div class="tapes">';
     // 겹치는 일정은 아래 줄로. 최대 3줄까지 보여 줌
     const lanes = [], hidden = Array(7).fill(0);
@@ -60,22 +63,281 @@ const todos = k => (S.todos[k] || []).map(t =>
   `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span><button class="x" data-a="todoDel" data-d="${k}" data-v="${esc(t.id)}" aria-label="삭제">×</button></div>`).join('')
   + `<form class="add" data-f="todo" data-d="${k}"><input name="t" placeholder="+ 할 일" enterkeyhint="done" autocomplete="off"></form>`;
 
-const MARK = ['', '○', '△', '×'];
-function cycle(h, k) {
-  const gap = Math.max(0, Math.round((date(k) - date(h.start)) / 864e5));
-  const from = add(date(h.start), Math.floor(gap / 31) * 31);
-  const marks = Array.from({length:31}, (_, i) => h.marks[key(add(from, i))] || 0);
-  return {from, marks, rate: Math.round(marks.filter(m => m === 1).length / 31 * 100)};
+/* ---------- 해빗 엔진 ---------- */
+const EMOJI_FALLBACK = ['🌿','💧','🏃','📖','🧘','☕','✍️','🌙'];
+const EMOJI_PALETTE = ['💧','🏃','📖','🧘','💊','🥗','🛏️','✍️','☕','🎧','🌿','🧹','🧴','🚶','💪','🎨','🧠','☀️','🌙','🍎','🚭','💰','📝','🪥','🧺','🐾','🎹','🛒','🙏','📵'];
+function guessEmoji(name, i = 0) {
+  const n = String(name || '');
+  if (/물|마시|수분|음수/.test(n)) return '💧';
+  if (/운동|러닝|달리|걷|산책|조깅/.test(n)) return '🏃';
+  if (/책|독서|읽/.test(n)) return '📖';
+  if (/명상|요가|마음|호흡/.test(n)) return '🧘';
+  if (/약|영양제|비타민/.test(n)) return '💊';
+  if (/식단|샐러드|야채|채소|과일|건강/.test(n)) return '🥗';
+  if (/잠|수면|자기|취침/.test(n)) return '🛏️';
+  if (/일기|글|쓰기|메모|기록/.test(n)) return '✍️';
+  if (/커피|차|티/.test(n)) return '☕';
+  if (/음악|듣기|노래/.test(n)) return '🎧';
+  if (/청소|정리|빨래|설거지/.test(n)) return '🧹';
+  return EMOJI_FALLBACK[Math.abs(i) % EMOJI_FALLBACK.length];
 }
-const squares = m => `<div class="squares">${m.map(v => `<i class="m${v}"></i>`).join('')}</div>`;
-const habitsSmall = k => S.habits.map(h => `<div class="row"><span class="grow">${esc(h.name)}<small>${cycle(h, k).rate}%</small></span><button class="mark m${h.marks[k] || 0}" data-a="mark" data-d="${k}" data-v="${esc(h.id)}" aria-label="${esc(h.name)} 상태 바꾸기">${MARK[h.marks[k] || 0]}</button></div>`).join('')
-  + `<form class="add" data-f="habit"><input name="t" placeholder="+ 습관" enterkeyhint="done" autocomplete="off"></form>`;
-function habitCards(k) {
-  return S.habits.map(h => {
-    const c = cycle(h, k), n = v => c.marks.filter(m => m === v).length;
-    return `<div class="habit"><div><b class="grow">${esc(h.name)}</b><span class="badge">${c.rate}%</span></div>${squares(c.marks)}
-    <div><p class="grow">${c.from.getMonth() + 1}/${c.from.getDate()}부터 31일 · ○ ${n(1)} △ ${n(2)} × ${n(3)}</p>${[1,2,3].map(v => `<button class="mark${h.marks[k] === v ? ' m' + v : ''}" data-a="set" data-d="${k}" data-v="${esc(h.id)}" data-m="${v}">${MARK[v]}</button>`).join('')}<button class="x" data-a="habitDel" data-v="${esc(h.id)}" aria-label="습관 삭제">삭제</button></div></div>`;
-  }).join('');
+const emojiOf = (h, i) => h.emoji || guessEmoji(h.name, i ?? S.habits.indexOf(h));
+const freqOf = h => h.freq || {t:'daily'};
+const scheduled = (h, d) => { const f = freqOf(h); return f.t === 'days' ? (f.days || []).includes(d.getDay()) : true; };
+const hViewMode = () => (S.ui && S.ui.habitView === 'week' ? 'week' : 'month');
+function habitMonth(h, y, m) {
+  const today = new Date(), days = new Date(y, m + 1, 0).getDate();
+  const cur = today.getFullYear() === y && today.getMonth() === m;
+  const lastDay = cur ? Math.min(today.getDate(), days) : days;
+  const f = freqOf(h), startK = h.start || '';
+  let done = 0, target = 0;
+  const weeks = new Set();
+  for (let d = 1; d <= lastDay; d++) {
+    const k = `${y}-${pad(m + 1)}-${pad(d)}`, dt = new Date(y, m, d);
+    if (((h.marks || {})[k] || 0) === 1) done++;
+    if (k < startK) continue;
+    if (f.t === 'days') { if ((f.days || []).includes(dt.getDay())) target++; }
+    else if (f.t === 'week') weeks.add(key(weekStart(dt)));
+    else target++;
+  }
+  if (f.t === 'week') target = Math.max(1, (+f.n || 1) * Math.max(1, weeks.size));
+  return {done, target, pct: target ? Math.min(100, Math.round(done / target * 100)) : 0};
+}
+function streakInfo(h) {
+  const f = freqOf(h), startK = h.start || key(new Date());
+  const today = new Date(), tK = key(today);
+  const marked = k => (((h.marks || {})[k]) || 0) === 1;
+  if (f.t === 'week') {
+    const n = Math.max(1, +f.n || 1);
+    const wc = ws => { let c = 0; for (let i = 0; i < 7; i++) if (marked(key(add(ws, i)))) c++; return c; };
+    let ws = weekStart(today), cur = 0;
+    if (wc(ws) >= n) { cur = 1; } ws = add(ws, -7);
+    for (let g = 0; g < 600 && key(add(ws, 6)) >= startK && wc(ws) >= n; g++) { cur++; ws = add(ws, -7); }
+    let best = 0, run = 0;
+    for (let w = weekStart(date(startK)), end = weekStart(today); w <= end; w = add(w, 7)) { if (wc(w) >= n) { run++; if (run > best) best = run; } else run = 0; }
+    return {cur, best: Math.max(best, cur), unit:'주'};
+  }
+  const due = d => scheduled(h, d);
+  let d = new Date(today.getFullYear(), today.getMonth(), today.getDate()), cur = 0;
+  if (due(d) && marked(tK)) cur++;
+  d = add(d, -1);
+  for (let g = 0; g < 2000 && key(d) >= startK; g++) {
+    if (!due(d)) { d = add(d, -1); continue; }
+    if (marked(key(d))) { cur++; d = add(d, -1); } else break;
+  }
+  let best = 0, run = 0;
+  for (let x = date(startK); x <= today; x = add(x, 1)) {
+    if (!due(x)) continue;
+    if (marked(key(x))) { run++; if (run > best) best = run; } else run = 0;
+  }
+  return {cur, best: Math.max(best, cur), unit:'일'};
+}
+function habitWeekStat(h, ws) {
+  const today = new Date(), tK = key(today), f = freqOf(h), startK = h.start || '';
+  let done = 0, target = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = add(ws, i), k = key(d);
+    if (k > tK) break;
+    if (k < startK) continue;
+    if (f.t === 'days' && !(f.days || []).includes(d.getDay())) continue;
+    target++;
+    if ((((h.marks || {})[k]) || 0) === 1) done++;
+  }
+  if (f.t === 'week') target = Math.max(1, Math.min(Math.max(1, +f.n || 1), target));
+  return {done, target};
+}
+const hfreqText = h => {
+  const f = freqOf(h);
+  if (f.t === 'week') return `주 ${f.n || 3}회`;
+  if (f.t === 'days') return `매주 ${(f.days || []).slice().sort((a, b) => ((a || 7) - (b || 7))).map(d => DOW[d]).join('·')}`;
+  return '매일';
+};
+function hCellParts(h, d, tK, startK) {
+  const k = key(d), mk = (h.marks || {})[k] || 0, note = (h.notes || {})[k];
+  const isFuture = k > tK, isPre = startK && k < startK, isToday = k === tK;
+  const off = !scheduled(h, d);
+  const cls = ['hcell'];
+  if (isFuture) cls.push('future'); else if (isPre) cls.push('pre');
+  if (isToday) cls.push('today');
+  if (mk === 1) cls.push('on'); else if (mk === 2) cls.push('part'); else if (mk === 3) cls.push('skip');
+  else if (!isFuture && !isPre && off) cls.push('off');
+  const hasNote = !!(note && (note.memo || note.val != null));
+  if (hasNote) cls.push('hasnote');
+  let body = '';
+  if (mk === 1 || mk === 2) body = `<span class="he">${esc(emojiOf(h))}</span>`;
+  else if (mk === 3) body = '<span class="hx">×</span>';
+  else if (!isFuture && !isPre && !off) body = '<i class="hd0"></i>';
+  const attrs = (isFuture || isPre) ? '' : ` data-h="${esc(h.id)}" data-d="${k}" data-lp="1"`;
+  const nd = hasNote ? '<i class="hndot"></i>' : '';
+  const aria = `${d.getMonth() + 1}월 ${d.getDate()}일 ${h.name} ${mk === 1 ? '달성' : '미달성'}`;
+  return {k, cls, body, attrs, nd, aria};
+}
+function hCellMonth(h, d, tK, startK) {
+  const p = hCellParts(h, d, tK, startK);
+  return `<button class="${p.cls.join(' ')}"${p.attrs} aria-label="${esc(p.aria)}"><i class="hn">${d.getDate()}</i>${p.body}${p.nd}</button>`;
+}
+function hCellWeek(h, d, tK, startK) {
+  const p = hCellParts(h, d, tK, startK);
+  return `<button class="${p.cls.join(' ')} wk"${p.attrs} aria-label="${esc(p.aria)}"><i class="hwkd">${DOW[d.getDay()]}</i><i class="hn">${d.getDate()}</i>${p.body}${p.nd}</button>`;
+}
+function hMonthGrid(h, y, m) {
+  const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7, tK = key(new Date()), startK = h.start || '';
+  let out = ['월','화','수','목','금','토','일'].map(w => `<span class="hdow">${w}</span>`).join('');
+  for (let i = 0; i < lead; i++) out += '<span class="hcell blank"></span>';
+  for (let d = 1; d <= days; d++) out += hCellMonth(h, new Date(y, m, d), tK, startK);
+  const trail = (7 - (lead + days) % 7) % 7;
+  for (let i = 0; i < trail; i++) out += '<span class="hcell blank"></span>';
+  return `<div class="hgrid">${out}</div>`;
+}
+function hWeekGrid(h, anchor) {
+  const ws = weekStart(anchor), tK = key(new Date()), startK = h.start || '';
+  let out = '';
+  for (let i = 0; i < 7; i++) out += hCellWeek(h, add(ws, i), tK, startK);
+  return `<div class="hgrid wk">${out}</div>`;
+}
+function habitsSmall(k) {
+  const now = new Date();
+  return S.habits.filter(h => !h.archived).map(h => {
+    const s = habitMonth(h, now.getFullYear(), now.getMonth()), st = streakInfo(h), on = (((h.marks || {})[k]) || 0) === 1;
+    return `<div class="hrow"><span class="hemo">${esc(emojiOf(h))}</span><span class="grow">${esc(h.name)}<small>🔥 ${st.cur}${st.unit} · ${s.pct}%</small></span><button class="hdot${on ? ' on' : ''}" data-a="hToggle" data-d="${k}" data-v="${esc(h.id)}" aria-label="${esc(h.name)} 체크">✓</button></div>`;
+  }).join('') + `<form class="add" data-f="habit"><input name="t" placeholder="+ 습관" enterkeyhint="done" autocomplete="off"></form>`;
+}
+function habitCard(h, y, m, wv, anchor) {
+  const s = habitMonth(h, y, m), st = streakInfo(h), unit = esc(h.unit || '');
+  const noteList = Object.entries(h.notes || {}).filter(([, v]) => v && (v.memo || v.val != null)).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 2);
+  return `<article class="hcard${s.pct >= 100 ? ' full' : ''}">
+    <div class="hct">
+      <span class="hcu">${esc(emojiOf(h))}</span>
+      <div class="hctt"><b>${esc(h.name)}</b><small>${hfreqText(h)}${h.target ? ` · 목표 ${h.target}${unit}` : ''}</small></div>
+      <button class="hcmore" data-a="hMenu" data-v="${esc(h.id)}" aria-label="목표 설정">⋯</button>
+    </div>
+    <div class="hcb">
+      <span class="hb fire">🔥 ${st.cur}${st.unit}</span>
+      <span class="hb">${m + 1}월 <b>${s.done}</b>/${s.target} <em>(${s.pct}%)</em></span>
+      ${st.best > st.cur ? `<span class="hb">최고 ${st.best}${st.unit}</span>` : ''}
+    </div>
+    <div class="mbar"><i style="width:${s.pct}%"></i></div>
+    ${wv === 'week' ? hWeekGrid(h, anchor) : hMonthGrid(h, y, m)}
+    ${noteList.length ? `<div class="hlog">${noteList.map(([k, v]) => `<span><b>${Number(k.slice(5, 7))}.${k.slice(8, 10)}</b>${v.val != null ? `${esc(String(v.val))}${unit}` : ''}${v.val != null && v.memo ? ' · ' : ''}${v.memo ? esc(v.memo) : ''}</span>`).join('')}</div>` : ''}
+  </article>`;
+}
+
+/* ---------- 투두(투두메이트 스타일) 헬퍼 ---------- */
+function tWeekStrip() {
+  const ws = weekStart(cursor), tk = key(new Date()), sel = key(cursor);
+  let out = '';
+  for (let i = 0; i < 7; i++) {
+    const d = add(ws, i), k = key(d), list = S.todos[k] || [], done = list.filter(t => t.done).length, rem = list.length - done;
+    out += `<button class="tday${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}"><span class="tw">${DOW[d.getDay()]}</span><b>${d.getDate()}</b>${list.length ? (rem ? `<i class="tleft">${rem}</i>` : '<i class="tdone">✓</i>') : '<i class="tnone"></i>'}</button>`;
+  }
+  return `<div class="tweek">${out}</div>`;
+}
+function tMonthCal() {
+  const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7, tk = key(new Date()), sel = key(cursor);
+  let out = ['월','화','수','목','금','토','일'].map(w => `<span class="tmdw">${w}</span>`).join('');
+  for (let i = 0; i < lead; i++) out += '<span class="tmc out"></span>';
+  for (let d = 1; d <= days; d++) {
+    const dt = new Date(y, m, d), k = key(dt), list = S.todos[k] || [], done = list.filter(t => t.done).length, rem = list.length - done;
+    out += `<button class="tmc${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}"><span>${d}</span>${list.length ? `<i class="${rem ? 'left' : 'done'}">${rem || '✓'}</i>` : ''}</button>`;
+  }
+  const trail = (7 - (lead + days) % 7) % 7;
+  for (let i = 0; i < trail; i++) out += '<span class="tmc out"></span>';
+  return `<div class="tmonthcal"><div class="tmcalhead"><button data-a="tMonth" data-v="-1" aria-label="이전 달">‹</button><b>${y}년 ${m + 1}월</b><button data-a="tMonth" data-v="1" aria-label="다음 달">›</button></div><div class="tmgrid">${out}</div></div>`;
+}
+const catOf = t => (t.cat && S.todoCats.some(c => c.id === t.cat)) ? t.cat : S.todoCats[0].id;
+function todoRow(t, k) {
+  return `<div class="trow${t.done ? ' done' : ''}"><button class="tcheck${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">✓</button><span class="tgrow">${esc(t.t)}</span><button class="tmore" data-a="tMenu" data-d="${k}" data-v="${esc(t.id)}" aria-label="더보기">⋯</button></div>`;
+}
+function todoCatHtml(c, k) {
+  const items = (S.todos[k] || []).filter(t => catOf(t) === c.id);
+  const shown = todoFilter === 'left' ? items.filter(t => !t.done) : items;
+  const done = items.filter(t => t.done).length;
+  const open = todoAddCat === c.id;
+  return `<section class="tcat">
+    <div class="tcat-head"><i class="cdot" style="background:${TONES[c.tone] || TONES[0]}"></i><b>${esc(c.name)}</b><small>${done}/${items.length}</small>
+      <button class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
+      <button class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button></div>
+    ${open ? `<form class="tadd" data-f="todoAdd" data-c="${esc(c.id)}" data-d="${k}"><input name="t" id="taddInput" placeholder="${esc(c.name)}에 할 일 추가" autocomplete="off" enterkeyhint="done"><button class="tadd-go" type="submit">추가</button><button class="tadd-x" type="button" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="닫기">×</button></form>` : ''}
+    ${shown.map(t => todoRow(t, k)).join('')}
+    ${!items.length && !open && todoFilter === 'all' ? '<div class="tempty-row">＋ 로 할 일을 추가해 보세요</div>' : ''}
+  </section>`;
+}
+
+/* ---------- 애플 캘린더(Supabase) 헬퍼 ---------- */
+const ICAL = '<svg class="ical" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="12" height="10" rx="2"/><path d="M2 6.8h12M5.5 1.8v2.6M10.5 1.8v2.6"/></svg>';
+function appleOn(k) {
+  const a = date(k).getTime(), b = a + 864e5, list = S.appleEvents || [];
+  return list.filter(e => {
+    const s = new Date(e.start_at).getTime(); if (isNaN(s)) return false;
+    let en = e.end_at ? new Date(e.end_at).getTime() : NaN;
+    if (isNaN(en) || en <= s) en = e.all_day ? s + 864e5 : s + 1;
+    return s < b && en > a;
+  }).sort((x, y) => (Number(!!y.all_day) - Number(!!x.all_day)) || String(x.start_at).localeCompare(String(y.start_at)));
+}
+function fmtApple(e) {
+  const s = new Date(e.start_at);
+  if (e.all_day) return '종일';
+  const t = d => `${d.getHours() < 12 ? '오전' : '오후'} ${((d.getHours() + 11) % 12) + 1}:${pad(d.getMinutes())}`;
+  const en = e.end_at ? new Date(e.end_at) : null;
+  return en && en.getTime() > s.getTime() ? `${t(s)} – ${t(en)}` : t(s);
+}
+function appleBlock(k, inSheet) {
+  const list = appleOn(k); if (!list.length) return '';
+  return `<div class="applebox${inSheet ? ' insheet' : ''}"><div class="appleh">${ICAL}<span>애플 캘린더</span></div>${list.map(e => `<div class="arow">${ICAL}<span class="agrow">${esc(e.title)}${e.calendar_name ? `<small>${esc(e.calendar_name)}</small>` : ''}</span><span class="atime">${esc(fmtApple(e))}</span></div>`).join('')}</div>`;
+}
+const SB_LS = 'dot-supabase';
+function sbCfg() { try { return JSON.parse(localStorage.getItem(SB_LS) || '{}') || {}; } catch { return {}; } }
+function sbSaveCfg(c) { try { localStorage.setItem(SB_LS, JSON.stringify(c)); } catch {} }
+function sbCollect(form) {
+  const c = sbCfg();
+  c.url = ((form.querySelector('[name=url]') || {}).value || '').trim().replace(/\/+$/, '');
+  c.key = ((form.querySelector('[name=key]') || {}).value || '').trim();
+  c.token = ((form.querySelector('[name=token]') || {}).value || '').trim();
+  sbSaveCfg(c); return c;
+}
+const fmtWhen = iso => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}.${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function appleSettings() {
+  const c = sbCfg();
+  const st = c.lastStatus === 'ok' ? '성공' : c.lastStatus === 'error' ? '실패' : c.lastStatus === 'loading' ? '불러오는 중…' : '';
+  const info = c.lastAt ? `마지막 동기화 ${fmtWhen(c.lastAt)} · <b>${st}</b>${c.lastMsg ? ` · ${esc(c.lastMsg)}` : ''}` : '아직 동기화한 적이 없어요.';
+  return `<form class="sbset" data-f="sbSave">
+    <label><span>Project URL</span><input name="url" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></label>
+    <label><span>Anon Public Key</span><input name="key" autocomplete="off" placeholder="Supabase anon public key" value="${esc(c.key || '')}"></label>
+    <label><span>동기화 토큰 <small>선택 · sync_key</small></span><input name="token" autocomplete="off" placeholder="예: yujeong" value="${esc(c.token || '')}"></label>
+    <div class="sbrow"><button type="submit" class="sb-save">저장</button><button type="button" class="sb-sync" data-a="sbSync">지금 불러오기</button></div>
+    <p class="sbinfo">${info}</p>
+    <p class="sbtip">아이폰 단축어가 매일 Supabase의 calendar_events 표로 일정을 보내면 여기서 불러와 캘린더에 은은하게 표시해요. 입력한 값은 이 기기에만 저장돼요.</p>
+  </form>`;
+}
+async function appleSync() {
+  const c = sbCfg();
+  const base = (c.url || '').replace(/\/+$/, ''), key = c.key || '', tok = c.token || '';
+  if (!/^https?:\/\//.test(base) || !key) { c.lastStatus = 'error'; c.lastMsg = 'URL과 Anon Key를 입력해 주세요'; sbSaveCfg(c); refresh(); toast('Project URL과 Anon Key를 먼저 입력해 주세요'); return; }
+  c.lastStatus = 'loading'; c.lastMsg = ''; sbSaveCfg(c); refresh();
+  try {
+    let q = `${base}/rest/v1/calendar_events?select=*&order=start_at.asc`;
+    if (tok) q += `&sync_key=eq.${encodeURIComponent(tok)}`;
+    const r = await fetch(q, { headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const rows = await r.json();
+    if (!Array.isArray(rows)) throw new Error('응답 형식이 올바르지 않아요');
+    S.appleEvents = rows.filter(e => e && e.start_at).map(e => ({ id: String(e.id ?? uid()), title: String(e.title ?? ''), start_at: String(e.start_at), end_at: e.end_at ? String(e.end_at) : null, all_day: !!e.all_day, calendar_name: e.calendar_name ? String(e.calendar_name) : '', sync_key: e.sync_key ? String(e.sync_key) : '' }));
+    await save();
+    c.lastAt = new Date().toISOString(); c.lastStatus = 'ok'; c.lastMsg = `${S.appleEvents.length}개 일정`;
+    sbSaveCfg(c); refresh(); toast(`애플 캘린더 ${S.appleEvents.length}개 일정을 불러왔어요`);
+  } catch (err) {
+    c.lastAt = new Date().toISOString(); c.lastStatus = 'error'; c.lastMsg = String((err && err.message) || '불러오지 못했어요');
+    sbSaveCfg(c); refresh(); toast('애플 캘린더를 불러오지 못했어요');
+  }
+}
+let toastT = 0;
+function toast(msg) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  el.textContent = msg; el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800);
 }
 
 function expensesOn(k) {
@@ -99,9 +361,10 @@ const long = d => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})
 const views = {
   home() {
     const now = new Date(), k = key(now), list = S.todos[k] || [];
+    const hl = S.habits.filter(h => !h.archived), due = hl.filter(h => scheduled(h, now)).length, hdone = hl.filter(h => (((h.marks || {})[k]) || 0) === 1).length;
     return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2)}</section>
     <section class="blank"></section>
-    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo', 'todoSec')}${todos(k)}</section><section class="sec">${head('habit', '', 'todo', 'habitSec')}${habitsSmall(k)}</section></div>
+    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section><section class="sec">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section></div>
     <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
     <section class="sec">${head('money', `<b>${won(sum(expensesOn(k)))}</b>`, 'money')}${expenseList(k)}${expenseForm(k)}</section>`;
   },
@@ -120,7 +383,7 @@ const views = {
   },
   day() {
     const d = cursor, k = key(d);
-    return topbar(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, `${DOW[d.getDay()]}요일 · ${d.getFullYear()}`) + `<section class="sec daypage"><textarea class="diary full" data-i="diary" data-d="${k}" placeholder="오늘은…" aria-label="${long(d)} 일기">${esc(S.diary[k])}</textarea></section>`;
+    return topbar(`${pad(d.getMonth() + 1)}.${pad(d.getDate())}`, `${DOW[d.getDay()]}요일 · ${d.getFullYear()}`) + appleBlock(k, false) + `<section class="sec daypage"><textarea class="diary full" data-i="diary" data-d="${k}" placeholder="오늘은…" aria-label="${long(d)} 일기">${esc(S.diary[k])}</textarea></section>`;
   },
   month() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1);
@@ -129,8 +392,50 @@ const views = {
     return topbar(`${EN[m]}' ${y}`, cnt ? `${cnt}일 기록` : '') + `<section class="sec full">${calendar(weekStart(first), weeks, m, weeks > 5 ? 3 : 4)}</section>`;
   },
   todo() {
-    const k = key(cursor);
-    return topbar(`${EN[cursor.getMonth()]} ${cursor.getDate()}`) + `<section class="sec" id="todoSec">${head('to do', long(cursor))}${todos(k)}</section><section class="sec" id="habitSec">${head('habit')}${habitCards(k)}<form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></section>`;
+    const k = key(cursor), d = cursor, y = d.getFullYear(), m = d.getMonth();
+    const list = S.todos[k] || [], doneN = list.filter(t => t.done).length, pct = list.length ? Math.round(doneN / list.length * 100) : 0;
+    return topbar('to do', `${m + 1}월 ${d.getDate()}일`, false, true)
+      + `<section class="tstrip">
+          <div class="tbar"><b>${y}년 ${m + 1}월</b><div class="tbar-r"><button data-a="tWeek" data-v="-1" aria-label="이전 주">‹</button><button class="ttoday" data-a="tToday">오늘</button><button data-a="tWeek" data-v="1" aria-label="다음 주">›</button></div></div>
+          ${tWeekStrip()}
+          <button class="tcalbtn" data-a="tCal">${todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'}</button>
+          ${todoCalOpen ? tMonthCal() : ''}
+        </section>
+        <section class="tprog">
+          <div class="tprog-t"><b>${doneN} / ${list.length} 완료</b><span>${m + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})</span></div>
+          <div class="mbar"><i style="width:${pct}%"></i></div>
+          <div class="tfilter"><button class="${todoFilter === 'all' ? 'on' : ''}" data-a="tFilter" data-v="all">전체 ${list.length}</button><button class="${todoFilter === 'left' ? 'on' : ''}" data-a="tFilter" data-v="left">미완료 ${list.length - doneN}</button></div>
+        </section>
+        <div class="tcats">${S.todoCats.map(c => todoCatHtml(c, k)).join('')}</div>
+        <button class="tcatAdd" data-a="tCatAdd">＋ 새 카테고리</button>`;
+  },
+  habit() {
+    const d = cursor, y = d.getFullYear(), m = d.getMonth(), today = new Date(), tK = key(today);
+    const list = S.habits.filter(h => !h.archived), arch = S.habits.filter(h => h.archived);
+    const wv = hViewMode(), ws = weekStart(cursor);
+    let td = 0, tt = 0, todayDone = 0, todayDue = 0;
+    for (const h of list) {
+      const s = wv === 'week' ? habitWeekStat(h, ws) : habitMonth(h, y, m);
+      td += s.done; tt += s.target;
+      if (scheduled(h, today)) { todayDue++; if ((((h.marks || {})[tK]) || 0) === 1) todayDone++; }
+    }
+    const overall = tt ? Math.min(100, Math.round(td / tt * 100)) : 0;
+    const dueToday = list.filter(h => scheduled(h, today));
+    const sub = wv === 'week' ? `${ws.getMonth() + 1}.${ws.getDate()}–${add(ws, 6).getMonth() + 1}.${add(ws, 6).getDate()}` : `${y}년 ${m + 1}월`;
+    return topbar('habit', sub, true, true)
+      + `<section class="hstat">
+          <div class="hstat-l"><b>${overall}<em>%</em></b><small>${wv === 'week' ? '주간 달성률' : `${m + 1}월 달성률`}</small></div>
+          <div class="hstat-r"><span>목표 <b>${list.length}</b>개</span><span>오늘 <b>${todayDone}</b>/${todayDue}</span></div>
+          <div class="hviewsw"><button class="${wv === 'month' ? 'on' : ''}" data-a="hView" data-v="month">월간</button><button class="${wv === 'week' ? 'on' : ''}" data-a="hView" data-v="week">주간</button></div>
+        </section>
+        <div class="mbar hstatbar"><i style="width:${overall}%"></i></div>
+        ${list.length ? `<div class="todaybar"><span class="tl">오늘</span><div class="chips">${dueToday.map(h => { const on = (((h.marks || {})[tK]) || 0) === 1; return `<button class="hchip${on ? ' on' : ''}" data-lp="1" data-h="${esc(h.id)}" data-d="${tK}"><span>${esc(emojiOf(h))}</span>${esc(h.name)}</button>`; }).join('') || '<span class="tempty">오늘 예정된 목표가 없어요</span>'}</div></div>` : ''}
+        <section class="hcards">
+          ${list.map(h => habitCard(h, y, m, wv, cursor)).join('')}
+          ${list.length ? '' : '<div class="hempty">아직 목표가 없어요.<br>아래에서 첫 목표를 추가해 보세요 🌱</div>'}
+          <button class="hadd" data-a="hNew">＋ 새 목표 추가</button>
+          ${arch.length ? `<button class="harch" data-a="hArchToggle">보관된 목표 ${arch.length}개 ${archOpen ? '숨기기' : '보기'}</button>` + (archOpen ? arch.map(h => `<div class="hrow arch"><span class="hemo">${esc(emojiOf(h))}</span><span class="grow">${esc(h.name)}</span><button class="hact" data-a="hUnarchive" data-v="${esc(h.id)}">복원</button><button class="hact" data-a="hDel" data-v="${esc(h.id)}">삭제</button></div>`).join('') : '') : ''}
+        </section>`;
   },
   money() {
     const k = key(cursor), y = cursor.getFullYear(), m = cursor.getMonth();
@@ -140,12 +445,13 @@ const views = {
   }
 };
 
-/* ---------- 다꾸 스코프 (홈/먼슬리/하루일기/일기목록/투두/가계부) ---------- */
+/* ---------- 다꾸 스코프 (홈/먼슬리/하루일기/일기목록/투두/해빗/가계부) ---------- */
 function scopeKey() {
   if (tab === 'month') return `month:${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`;
   if (tab === 'day') return `diary:${key(cursor)}`;
   if (tab === 'diary') return 'diary-list';
   if (tab === 'todo') return 'todo';
+  if (tab === 'habit') return 'habit';
   if (tab === 'money') return 'money';
   return 'home';
 }
@@ -158,6 +464,7 @@ function render() {
   const v = $('#view');
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
+  $('#decoBtn').hidden = tab === 'todo' || tab === 'habit';
   shownDay = key(new Date());
   v.innerHTML = views[tab]();
   drawStickers();
@@ -169,7 +476,7 @@ function showSheet(fn) { sheet = fn; $('#panel').innerHTML = fn(); $('#sheet').h
 function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; }
 function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 
-const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('diary')}<div class="sheetpad">${diaryBox(k)}</div>`;
+const daySheet = k => () => `${title(long(date(k)), '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('diary')}<div class="sheetpad">${diaryBox(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${expenseForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
@@ -181,7 +488,8 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
   ${title('배경 사진')}<button class="wide" data-a="pickBg">사진 올리기</button><button class="wide" data-a="noBg">배경 지우기</button>
   <div class="row pad"><span>사진 위 흰색 덮개</span><span class="grow" id="dimPct">${S.dim}%</span></div>
   <div class="row pad"><input type="range" min="0" max="90" step="5" value="${S.dim}" data-i="dim" aria-label="흰색 덮개 진하기"></div>
-  ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>`;
+  ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>
+  ${title('애플 캘린더 자동 동기화', '<span class="badge">Supabase</span>')}${appleSettings()}`;
 
 /* ---------- 글꼴 ---------- */
 let face = null;
@@ -248,6 +556,90 @@ const textSheet = id => () => {
   return `${title('글자', '<button data-a="close">닫기</button>')}<form class="plan" data-f="text"><input type="hidden" name="id" value="${esc(id)}"><textarea name="t" rows="3" placeholder="붙일 글자를 써 주세요">${esc(s?.text)}</textarea><button class="ok">${s ? '저장' : '붙이기'}</button></form>`;
 };
 
+/* ---------- 해빗·투두 시트 ---------- */
+function habFormSheet(id) {
+  const h = id ? S.habits.find(x => x.id === id) : null;
+  const f = h ? freqOf(h) : {t:'daily'};
+  const days = f.t === 'days' ? (f.days || []) : [];
+  const em = h ? emojiOf(h) : EMOJI_FALLBACK[S.habits.length % EMOJI_FALLBACK.length];
+  const wd = [1,2,3,4,5,6,0];
+  return `${title(h ? '목표 수정' : '새 목표', '<button data-a="close">닫기</button>')}
+  <form class="hform" data-f="habitSave">
+    <input type="hidden" name="id" value="${h ? esc(h.id) : ''}">
+    <div class="hfrow hfemoji">
+      <input name="emoji" class="hfemo" value="${esc(em)}" maxlength="4" aria-label="이모지" autocomplete="off">
+      <div class="epal">${EMOJI_PALETTE.map(e => `<button type="button" class="ep${e === em ? ' sel' : ''}" data-a="pickEmoji" data-v="${e}">${e}</button>`).join('')}</div>
+    </div>
+    <input name="name" class="hfin" placeholder="목표 이름 (예: 물 마시기)" value="${h ? esc(h.name) : ''}" required autocomplete="off">
+    <div class="hfrow"><span class="hfl">빈도</span>
+      <select name="ftype" class="hfsel"><option value="daily"${f.t === 'daily' ? ' selected' : ''}>매일</option><option value="week"${f.t === 'week' ? ' selected' : ''}>주 N회</option><option value="days"${f.t === 'days' ? ' selected' : ''}>요일 지정</option></select>
+      <span class="hff${f.t === 'week' ? '' : ' hide'}" data-for="week">주 <input name="fn" type="number" min="1" max="7" inputmode="numeric" value="${f.n || 3}" class="hfn" aria-label="주 횟수"> 회</span>
+    </div>
+    <div class="hff hfdays${f.t === 'days' ? '' : ' hide'}" data-for="days">${wd.map(d => `<label class="hday"><input type="checkbox" name="days" value="${d}"${days.includes(d) ? ' checked' : ''}><span>${DOW[d]}</span></label>`).join('')}</div>
+    <div class="hfrow"><span class="hfl">목표 수치</span><input name="target" type="number" inputmode="numeric" min="1" placeholder="8" value="${h && h.target != null ? h.target : ''}" class="hft" aria-label="목표 수치"><input name="unit" placeholder="단위 (컵·분·쪽)" value="${esc(h?.unit || '')}" class="hfu" aria-label="단위"></div>
+    <input name="hint" class="hfin" placeholder="메모 안내 (예: 오늘 몇 잔 마셨나요?)" value="${esc(h?.hint || '')}" autocomplete="off">
+    <button class="hfok" type="submit">${h ? '저장' : '추가'}</button>
+  </form>`;
+}
+function habMenuSheet(id) {
+  const h = S.habits.find(x => x.id === id); if (!h) return '';
+  const act = S.habits.filter(x => !x.archived), j = act.indexOf(h);
+  const st = streakInfo(h);
+  return `${title(`${esc(emojiOf(h))} ${esc(h.name)}`, '<button data-a="close">닫기</button>')}
+  <p class="hmenu-info">${hfreqText(h)}${h.target ? ` · 목표 ${h.target}${esc(h.unit || '')}` : ''}<br>현재 🔥 ${st.cur}${st.unit} · 최고 🔥 ${st.best}${st.unit}</p>
+  <div class="menu">
+    <button data-a="hEdit" data-v="${esc(id)}">수정</button>
+    ${h.archived ? '' : `<button data-a="hUp" data-v="${esc(id)}"${j <= 0 ? ' disabled' : ''}>위로 옮기기</button><button data-a="hDown" data-v="${esc(id)}"${j < 0 || j >= act.length - 1 ? ' disabled' : ''}>아래로 옮기기</button><button data-a="hArchive" data-v="${esc(id)}">보관하기</button>`}
+    <button class="danger" data-a="hDel" data-v="${esc(id)}">삭제</button>
+  </div>`;
+}
+function hmemoSheet() {
+  if (!memoDraft) return '';
+  const h = S.habits.find(x => x.id === memoDraft.id); if (!h) return '';
+  const k = memoDraft.k, d = date(k), n = (h.notes || {})[k] || {};
+  const hasTarget = h.target != null && h.target !== '';
+  const done = (((h.marks || {})[k]) || 0) === 1;
+  return `${title(`${d.getMonth() + 1}.${pad(d.getDate())} (${DOW[d.getDay()]}) · ${esc(emojiOf(h))} ${esc(h.name)}`, '<button data-a="close">닫기</button>')}
+  <form class="hmf" data-f="hmemo" data-h="${esc(h.id)}" data-d="${k}">
+    ${hasTarget ? `<div class="hmstep"><span class="hml">오늘 한 양</span><div class="hms"><button type="button" data-a="hStep" data-v="-1" aria-label="줄이기">−</button><b><span id="hmVal">${memoDraft.val}</span><small>${esc(h.unit || '')}</small></b><button type="button" data-a="hStep" data-v="1" aria-label="늘리기">＋</button></div><button type="button" class="hmgoal" data-a="hStep" data-v="goal">목표 ${h.target}${esc(h.unit || '')} 채우기</button><input type="hidden" name="val" id="hmValInput" value="${memoDraft.val}"></div>` : '<input type="hidden" name="val" id="hmValInput" value="">'}
+    <input class="hmemo" name="memo" placeholder="${esc(h.hint || '짧은 메모 (예: 5컵, 30분 러닝)')}" value="${esc(n.memo || '')}" autocomplete="off" enterkeyhint="done">
+    <div class="hmbtns"><button class="ok" type="submit">${done ? '저장' : '기록하고 달성'}</button>${n.memo || n.val != null ? `<button type="button" class="del" data-a="hNoteDel" data-h="${esc(h.id)}" data-d="${k}">기록 지우기</button>` : ''}</div>
+    <p class="hmtip">짧게 눌러 완료 · 꾹 눌러 수치와 메모 기록</p>
+  </form>`;
+}
+function todoMenuSheet(k, id) {
+  const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return '';
+  const d = date(k), nd = add(d, 1), curCat = catOf(t);
+  return `${title('할 일', '<button data-a="close">닫기</button>')}
+  <div class="tmenu">
+    <div class="tmenu-title">${esc(t.t)}</div>
+    <div class="menu">
+      ${t.done ? '' : `<button data-a="tPostpone" data-d="${k}" data-v="${esc(id)}">내일로 미루기 (${nd.getMonth() + 1}.${nd.getDate()})</button>`}
+      <button data-a="tEditShow" data-d="${k}" data-v="${esc(id)}">내용 수정</button>
+      <button class="danger" data-a="tDel" data-d="${k}" data-v="${esc(id)}">삭제</button>
+    </div>
+    <form class="tmove" data-f="todoMove" data-d="${k}" data-v="${esc(id)}"><span>날짜 이동</span><input type="date" name="date" value="${k}" aria-label="옮길 날짜"><button type="submit">옮기기</button></form>
+    <div class="tcatpick"><span class="tl2">분류</span>${S.todoCats.map(c => `<button type="button" class="${c.id === curCat ? 'on' : ''}" data-a="tCatMove" data-d="${k}" data-v="${esc(id)}" data-c="${esc(c.id)}"><i style="background:${TONES[c.tone] || TONES[0]}"></i>${esc(c.name)}</button>`).join('')}</div>
+  </div>`;
+}
+function todoEditSheet(k, id) {
+  const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return '';
+  return `${title('내용 수정', '<button data-a="close">닫기</button>')}
+  <form class="tedit" data-f="todoEdit" data-d="${k}" data-v="${esc(id)}"><input name="t" value="${esc(t.t)}" required autocomplete="off" aria-label="할 일 내용"><button type="submit">저장</button></form>`;
+}
+function catFormSheet(id) {
+  const c = id ? S.todoCats.find(x => x.id === id) : null;
+  const tone = c ? c.tone : (S.todoCats.length % TONES.length);
+  return `${title(c ? '카테고리 설정' : '새 카테고리', '<button data-a="close">닫기</button>')}
+  <form class="catform" data-f="catSave">
+    <input type="hidden" name="id" value="${c ? esc(c.id) : ''}">
+    <input class="cfin" name="name" placeholder="카테고리 이름 (예: 루틴)" value="${c ? esc(c.name) : ''}" required autocomplete="off">
+    <div class="tones">${TONES.map((col, i) => `<label><input type="radio" name="tone" value="${i}"${i === tone ? ' checked' : ''}><i style="background:${col}"></i></label>`).join('')}</div>
+    <button class="hfok" type="submit">${c ? '저장' : '추가'}</button>
+    ${c ? `<button type="button" class="catdel" data-a="catDel" data-v="${esc(c.id)}">이 카테고리 삭제</button>` : ''}
+  </form>`;
+}
+
 /* ---------- 스티커 ---------- */
 async function drawStickers() {
   const box = $('#stickers'), scope = scopeKey(), list = curList();
@@ -289,6 +681,7 @@ function setDeco(on) {
   deco = on; sel = null;
   document.body.classList.toggle('deco', on);
   $('#decoBtn').classList.toggle('on', on);
+  document.querySelectorAll('.decoToggle').forEach(b => b.classList.toggle('on', on));
   if (on) document.activeElement?.blur();
   decoBar(); render();
 }
@@ -390,6 +783,62 @@ $('#page').addEventListener('touchend', () => {
 }, {passive:true});
 $('#page').addEventListener('touchcancel', () => { if (sw?.axis === 'x') resetView(); sw = null; }, {passive:true});
 
+/* ---------- 해빗 길게 누르기(메모·수치) ---------- */
+const LP_MS = 480;
+let lp = null, lpFiredAt = 0;
+function toggleHabit(id, k) {
+  const h = S.habits.find(x => x.id === id); if (!h) return;
+  h.marks ||= {};
+  h.marks[k] = h.marks[k] === 1 ? 0 : 1;
+  save(); render();
+  const cell = [...document.querySelectorAll('.hcell')].find(c => c.dataset.h === id && c.dataset.d === k);
+  if (cell) cell.classList.add('pop');
+}
+function openMemo(id, k) {
+  const h = S.habits.find(x => x.id === id); if (!h) return;
+  const n = (h.notes || {})[k];
+  memoDraft = { id, k, val: n && n.val != null ? n.val : 0 };
+  showSheet(hmemoSheet);
+}
+$('#page').addEventListener('pointerdown', e => {
+  if (deco) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const el = e.target.closest('.hcell[data-h], .hchip[data-h]');
+  if (!el || el.classList.contains('future') || el.classList.contains('pre')) return;
+  lp = { id: el.dataset.h, k: el.dataset.d, x: e.clientX, y: e.clientY, pid: e.pointerId, fired: false,
+    t: setTimeout(() => { if (!lp) return; lp.fired = true; lpFiredAt = Date.now(); const l = lp; lp = null; openMemo(l.id, l.k); }, LP_MS) };
+});
+addEventListener('pointermove', e => {
+  if (!lp || e.pointerId !== lp.pid) return;
+  if (Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 9) { clearTimeout(lp.t); lp = null; }
+}, {passive: true});
+addEventListener('pointerup', e => {
+  if (!lp || e.pointerId !== lp.pid) return;
+  const l = lp; lp = null; clearTimeout(l.t);
+  if (l.fired) return;
+  if (Math.hypot(e.clientX - l.x, e.clientY - l.y) <= 9) toggleHabit(l.id, l.k);
+});
+addEventListener('pointercancel', () => { if (lp) { clearTimeout(lp.t); lp = null; } });
+document.addEventListener('contextmenu', e => {
+  const el = e.target.closest('.hcell[data-h], .hchip[data-h]');
+  if (!el) return;
+  e.preventDefault();
+  if (lp) { clearTimeout(lp.t); lp = null; }
+  if (Date.now() - lpFiredAt < 600) return;
+  lpFiredAt = Date.now();
+  openMemo(el.dataset.h, el.dataset.d);
+});
+document.addEventListener('click', e => {
+  if (Date.now() - lpFiredAt < 600) { e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el && el.name === 'ftype') {
+    const form = el.closest('form');
+    if (form) form.querySelectorAll('.hff[data-for]').forEach(n => n.classList.toggle('hide', n.dataset.for !== el.value));
+  }
+});
+
 /* ---------- 백업 ---------- */
 const toData = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
 async function exportBackup() {
@@ -420,6 +869,26 @@ function migrate(data) {
   const next = {...fresh(), ...data};
   next.decos = next.decos || {};
   next.stickers = next.stickers || [];
+  next.appleEvents = Array.isArray(next.appleEvents) ? next.appleEvents : [];
+  next.ui = next.ui || {};
+  if (!Array.isArray(next.todoCats) || !next.todoCats.length) next.todoCats = catDefaults();
+  next.todoCats.forEach((c, i) => {
+    if (!c.id) c.id = uid();
+    if (!c.name) c.name = `분류 ${i + 1}`;
+    c.tone = Number.isFinite(+c.tone) ? Math.min(TONES.length - 1, Math.max(0, +c.tone)) : i % TONES.length;
+  });
+  next.habits = Array.isArray(next.habits) ? next.habits : [];
+  next.habits.forEach((h, i) => {
+    h.marks = h.marks || {};
+    h.notes = h.notes || {};
+    if (!h.emoji) h.emoji = guessEmoji(h.name, i);
+    if (!h.freq) h.freq = {t:'daily'};
+    if (!h.start) h.start = key(new Date());
+    if (h.archived == null) h.archived = false;
+    if (h.target == null) h.target = null;
+    if (h.unit == null) h.unit = '';
+    if (h.hint == null) h.hint = '';
+  });
   for (const [k, t] of Object.entries(next.events || {})) next.plans.push({id:uid(), title:t, start:k, end:k, color:0});
   delete next.events;
   for (const [k, t] of Object.entries(next.highlight || {})) if (date(k).getDay() === 0) { next.highlight[key(add(date(k), 1))] ||= t; delete next.highlight[k]; }
@@ -435,7 +904,7 @@ function migrate(data) {
 const actions = {
   tab(v, el) {
     if (deco) setDeco(false);
-    tab = v; cursor = new Date(); openDay = null; render();
+    tab = v; cursor = new Date(); openDay = null; todoAddCat = null; memoDraft = null; render();
     const m = $('#main'); m.scrollTop = 0;
     const s = el?.dataset.s;
     if (s) requestAnimationFrame(() => document.getElementById(s)?.scrollIntoView({block:'start', behavior:'smooth'}));
@@ -452,6 +921,10 @@ const actions = {
   },
   move(v) {
     if (slideTimer) { clearTimeout(slideTimer); slideTimer = 0; }
+    if (tab === 'habit') {
+      cursor = hViewMode() === 'week' ? add(cursor, 7 * +v) : new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1);
+      render(); return;
+    }
     if (tab === 'month' || tab === 'diary') cursor = new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1);
     else cursor = add(cursor, +v);
     openDay = null; render();
@@ -472,9 +945,81 @@ const actions = {
   close() { closeSheet(); render(); },
   todo(v, el) { const t = S.todos[el.dataset.d].find(x => x.id === v); t.done = !t.done; save(); refresh(); },
   todoDel(v, el) { S.todos[el.dataset.d] = S.todos[el.dataset.d].filter(x => x.id !== v); save(); refresh(); },
-  mark(v, el) { const h = S.habits.find(x => x.id === v), k = el.dataset.d; h.marks[k] = ((h.marks[k] || 0) + 1) % 4; save(); refresh(); },
-  set(v, el) { const h = S.habits.find(x => x.id === v), k = el.dataset.d, m = +el.dataset.m; h.marks[k] = h.marks[k] === m ? 0 : m; save(); refresh(); },
-  habitDel(v) { if (confirm('이 습관과 기록을 모두 삭제할까요?')) { S.habits = S.habits.filter(x => x.id !== v); save(); refresh(); } },
+  /* 해빗 */
+  hToggle(v, el) { const h = S.habits.find(x => x.id === v); if (!h) return; const k = el.dataset.d; h.marks ||= {}; h.marks[k] = h.marks[k] === 1 ? 0 : 1; save(); refresh(); },
+  hView(v) { S.ui ||= {}; S.ui.habitView = v === 'week' ? 'week' : 'month'; save(); render(); },
+  hNew() { showSheet(() => habFormSheet('')); },
+  hMenu(v) { showSheet(() => habMenuSheet(v)); },
+  hEdit(v) { showSheet(() => habFormSheet(v)); },
+  pickEmoji(v, el) {
+    const form = el.closest('form'); if (!form) return;
+    const inp = form.querySelector('[name=emoji]'); if (inp) inp.value = v;
+    form.querySelectorAll('.epal .ep').forEach(b => b.classList.toggle('sel', b === el));
+  },
+  hUp(v) { hMoveOrder(v, -1); },
+  hDown(v) { hMoveOrder(v, 1); },
+  hArchive(v) { const h = S.habits.find(x => x.id === v); if (!h) return; h.archived = true; save(); closeSheet(); render(); toast('보관했어요'); },
+  hUnarchive(v) { const h = S.habits.find(x => x.id === v); if (!h) return; h.archived = false; save(); render(); toast('복원했어요'); },
+  hDel(v) { const h = S.habits.find(x => x.id === v); if (!h) return; if (confirm(`'${h.name}' 목표와 기록을 모두 삭제할까요?`)) { S.habits = S.habits.filter(x => x.id !== v); save(); closeSheet(); render(); toast('삭제했어요'); } },
+  hArchToggle() { archOpen = !archOpen; render(); },
+  hStep(v) {
+    if (!memoDraft) return;
+    const h = S.habits.find(x => x.id === memoDraft.id); if (!h) return;
+    const t = Math.max(1, +h.target || 1);
+    memoDraft.val = v === 'goal' ? t : Math.max(0, (memoDraft.val || 0) + (+v));
+    const s = $('#hmVal'), i = $('#hmValInput');
+    if (s) s.textContent = memoDraft.val;
+    if (i) i.value = memoDraft.val;
+  },
+  hNoteDel(v, el) {
+    const h = S.habits.find(x => x.id === el.dataset.h); if (!h) return;
+    if (h.notes) delete h.notes[el.dataset.d];
+    save(); memoDraft = null; closeSheet(); render(); toast('기록을 지웠어요');
+  },
+  /* 투두 */
+  tDate(v) { cursor = date(v); todoAddCat = null; render(); },
+  tWeek(v) { cursor = add(cursor, 7 * +v); render(); },
+  tMonth(v) { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1); render(); },
+  tToday() { cursor = new Date(); render(); },
+  tCal() { todoCalOpen = !todoCalOpen; render(); },
+  tFilter(v) { todoFilter = v === 'left' ? 'left' : 'all'; render(); },
+  tCatOpen(v) { todoAddCat = todoAddCat === v ? null : v; render(); if (todoAddCat) setTimeout(() => { const i = $('#taddInput'); if (i) i.focus(); }, 40); },
+  tCatAdd() { showSheet(() => catFormSheet(null)); },
+  tCatMenu(v) { showSheet(() => catFormSheet(v)); },
+  catDel(v) {
+    if (S.todoCats.length <= 1) return toast('카테고리는 하나 이상 있어야 해요');
+    const c = S.todoCats.find(x => x.id === v); if (!c) return;
+    const n = Object.values(S.todos).flat().filter(t => catOf(t) === v).length;
+    if (!confirm(`'${c.name}' 카테고리를 삭제하면 안에 있는 할 일 ${n}개도 함께 삭제돼요.`)) return;
+    for (const k of Object.keys(S.todos)) S.todos[k] = S.todos[k].filter(t => catOf(t) !== v);
+    S.todoCats = S.todoCats.filter(x => x.id !== v);
+    save(); closeSheet(); render(); toast('카테고리를 삭제했어요');
+  },
+  tToggle(v, el) { const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return; t.done = !t.done; save(); render(); },
+  tMenu(v, el) { const k = el.dataset.d; showSheet(() => todoMenuSheet(k, v)); },
+  tEditShow(v, el) { const k = el.dataset.d; showSheet(() => todoEditSheet(k, v)); },
+  tPostpone(v, el) {
+    const k = el.dataset.d, arr = S.todos[k] || [], t = arr.find(x => x.id === v); if (!t) return;
+    const nk = key(add(date(k), 1));
+    S.todos[k] = arr.filter(x => x.id !== v);
+    (S.todos[nk] ||= []).push({ ...t, done: false });
+    save(); closeSheet(); render(); toast(`${Number(nk.slice(5, 7))}.${Number(nk.slice(8, 10))}로 미뤘어요`);
+  },
+  tCatMove(v, el) {
+    const k = el.dataset.d, cid = el.dataset.c, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return;
+    t.cat = cid; save(); closeSheet(); render();
+    const c = S.todoCats.find(x => x.id === cid); toast(`${c ? c.name : ''}(으)로 옮겼어요`);
+  },
+  tDel(v, el) {
+    const k = el.dataset.d; S.todos[k] = (S.todos[k] || []).filter(x => x.id !== v);
+    save(); closeSheet(); render(); toast('삭제했어요');
+  },
+  /* 애플 캘린더(Supabase) */
+  async sbSync() {
+    const form = document.querySelector('.sbset');
+    if (form) sbCollect(form);
+    await appleSync();
+  },
   expense(v, el) {
     const k = el.dataset.d, e = S.expenses.find(x => x.id === v);
     showSheet(() => `${title(`${won(e.amt)} ${esc(e.memo)}`, '<button data-a="close">닫기</button>')}${e.every ? `<button class="wide" data-a="stop" data-d="${k}" data-v="${esc(v)}">이 날부터 반복 중단</button>` : ''}<button class="wide" data-a="expenseDel" data-v="${esc(v)}">${e.every ? '반복 전체 삭제' : '삭제'}</button>`);
@@ -505,12 +1050,23 @@ function order(dir) {
   [list[i], list[j]] = [list[j], list[i]];
   save(); drawStickers();
 }
+function hMoveOrder(id, dir) {
+  const h = S.habits.find(x => x.id === id); if (!h) return;
+  const act = S.habits.filter(x => !x.archived), i = act.indexOf(h), j = i + dir;
+  if (i < 0 || j < 0 || j >= act.length) return;
+  const a = S.habits.indexOf(act[i]), b = S.habits.indexOf(act[j]);
+  [S.habits[a], S.habits[b]] = [S.habits[b], S.habits[a]];
+  save(); closeSheet(); render();
+}
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) actions[el.dataset.a](el.dataset.v, el); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, k = f.dataset.d, v = Object.fromEntries(new FormData(f));
-  if (f.dataset.f === 'todo' && v.t.trim()) (S.todos[k] ||= []).push({id:uid(), t:v.t.trim(), done:false});
-  if (f.dataset.f === 'habit' && v.t.trim()) S.habits.push({id:uid(), name:v.t.trim(), start:key(new Date()), marks:{}});
+  if (f.dataset.f === 'todo' && (v.t || '').trim()) (S.todos[k] ||= []).push({id:uid(), t:v.t.trim(), done:false, cat:S.todoCats[0].id});
+  if (f.dataset.f === 'habit' && (v.t || '').trim()) {
+    const name = v.t.trim();
+    S.habits.push({id:uid(), name, emoji:guessEmoji(name, S.habits.length), start:key(new Date()), marks:{}, notes:{}, freq:{t:'daily'}, target:null, unit:'', hint:'', archived:false});
+  }
   if (f.dataset.f === 'plan') {
     if (!v.t.trim()) return;
     const [start, end] = [v.start, v.end].sort();
@@ -531,6 +1087,58 @@ document.addEventListener('submit', e => {
     if (!amt) return;
     S.expenses.push({id:uid(), day:k, amt, memo:v.memo.trim(), every:v.every});
   }
+  if (f.dataset.f === 'habitSave') {
+    const name = (v.name || '').trim(); if (!name) return;
+    const old = v.id ? S.habits.find(x => x.id === v.id) : null;
+    const emoji = (v.emoji || '').trim() || guessEmoji(name, old ? S.habits.indexOf(old) : S.habits.length);
+    let freq = {t:'daily'};
+    if (v.ftype === 'week') freq = {t:'week', n:Math.min(7, Math.max(1, Number(v.fn) || 3))};
+    if (v.ftype === 'days') {
+      const ds = [...new Set([...f.querySelectorAll('[name=days]:checked')].map(x => +x.value))].sort((a, b) => ((a || 7) - (b || 7)));
+      freq = ds.length ? {t:'days', days:ds} : {t:'daily'};
+    }
+    const target = Number(String(v.target || '').replace(/[^0-9]/g, '')) || null;
+    const unit = (v.unit || '').trim(), hint = (v.hint || '').trim();
+    if (old) Object.assign(old, {name, emoji, freq, target, unit, hint});
+    else S.habits.push({id:uid(), name, emoji, start:key(new Date()), marks:{}, notes:{}, freq, target, unit, hint, archived:false});
+    save(); closeSheet(); render(); toast(old ? '수정했어요' : '새 목표를 추가했어요'); return;
+  }
+  if (f.dataset.f === 'hmemo') {
+    const h = S.habits.find(x => x.id === f.dataset.h); if (!h) return;
+    const dk = f.dataset.d, memo = (v.memo || '').trim(), val = Number(v.val) || 0;
+    h.notes ||= {}; h.marks ||= {};
+    if (memo || val > 0) { h.notes[dk] = {memo, val: val > 0 ? val : null}; h.marks[dk] = 1; }
+    else delete h.notes[dk];
+    save(); memoDraft = null; closeSheet(); render();
+    if (memo || val > 0) toast('기록했어요');
+    return;
+  }
+  if (f.dataset.f === 'todoAdd') {
+    const txt = (v.t || '').trim(); if (!txt) return;
+    (S.todos[k] ||= []).push({id:uid(), t:txt, done:false, cat:f.dataset.c});
+    save(); render(); const inp = $('#taddInput'); if (inp) { inp.value = ''; inp.focus(); }
+    return;
+  }
+  if (f.dataset.f === 'todoEdit') {
+    const t = (S.todos[k] || []).find(x => x.id === f.dataset.v); if (!t) return;
+    const txt = (v.t || '').trim(); if (!txt) return;
+    t.t = txt; save(); closeSheet(); render(); return;
+  }
+  if (f.dataset.f === 'todoMove') {
+    const arr = S.todos[k] || [], t = arr.find(x => x.id === f.dataset.v); if (!t) return;
+    const nk = v.date; if (!nk || nk === k) { closeSheet(); return; }
+    S.todos[k] = arr.filter(x => x.id !== t.id);
+    (S.todos[nk] ||= []).push({ ...t, done:false });
+    save(); closeSheet(); render(); toast(`${Number(nk.slice(5, 7))}.${Number(nk.slice(8, 10))}로 옮겼어요`); return;
+  }
+  if (f.dataset.f === 'catSave') {
+    const name = (v.name || '').trim(); if (!name) return;
+    const tone = Math.min(TONES.length - 1, Math.max(0, Number(v.tone) || 0));
+    const old = v.id ? S.todoCats.find(c => c.id === v.id) : null;
+    if (old) { old.name = name; old.tone = tone; } else S.todoCats.push({id:uid(), name, tone});
+    save(); closeSheet(); render(); toast(old ? '카테고리를 수정했어요' : '카테고리를 추가했어요'); return;
+  }
+  if (f.dataset.f === 'sbSave') { sbCollect(f); refresh(); toast('저장했어요'); return; }
   save(); refresh();
 });
 document.addEventListener('input', e => {

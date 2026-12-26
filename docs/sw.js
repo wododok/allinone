@@ -1,4 +1,4 @@
-const CACHE = 'dot-v2';
+const CACHE = 'dot-v3';
 const FILES = ['./', 'index.html', 'style.css', 'db.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil((async () => {
