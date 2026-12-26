@@ -933,18 +933,7 @@ function projFormSheet(id) {
     ${p ? `<button type="button" class="pdel" data-a="projDel" data-v="${esc(p.id)}">이 프로젝트 삭제</button>` : ''}
   </form>`;
 }
-/* 홈 스와이프 행의 점 표시 동기화 */
-function syncHomeSwipe() {
-  const row = document.getElementById('hswipe'); if (!row) return;
-  const dots = [...document.querySelectorAll('#homeDots button')];
-  const upd = () => {
-    const max = row.scrollWidth - row.clientWidth;
-    const page = max > 4 && row.scrollLeft > max / 2 ? 1 : 0;
-    dots.forEach((b, i) => { b.classList.toggle('on', i === page); if (i === page) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
-  };
-  if (row.addEventListener) row.addEventListener('scroll', upd, {passive: true});
-  upd();
-}
+/* 홈 스와이프 행은 점 표시 없이 그대로 스와이프·스냅된다(프로젝트 칸은 손가락으로 밀면 나온다) */
 
 /* ---------- 화면 ---------- */
 const views = {
@@ -958,7 +947,6 @@ const views = {
       <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section>
       ${projectHomeSec()}
     </div>
-    <div class="hdots" id="homeDots"><button type="button" class="on" data-a="homeSlide" data-v="0" aria-label="할 일·습관 보기"></button><button type="button" data-a="homeSlide" data-v="1" aria-label="습관·프로젝트 보기"></button></div>
     <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
     <section class="sec">${head('money', `<b>${won(monthTotals(now.getFullYear(), now.getMonth()).exp)}</b>`, 'money')}${txsOn(k).slice(0, 3).map(mTxRow).join('')}${mQuickForm(k)}</section>`;
   },
@@ -1080,11 +1068,13 @@ function render() {
   const v = $('#view');
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
+  document.body.classList.toggle('home', tab === 'home');
   $('#decoBtn').hidden = tab === 'todo' || tab === 'habit' || tab === 'money' || tab === 'project';
   shownDay = key(new Date());
   v.innerHTML = views[tab]();
   drawStickers();
-  syncHomeSwipe();
+  const hrow = document.getElementById('hswipe');
+  if (hrow && hrow.addEventListener) hrow.addEventListener('scroll', placeRowStickers, {passive: true});
 }
 
 /* ---------- 시트 ---------- */
@@ -1391,6 +1381,31 @@ function syncStickerScroll() {
   const p = $('#stkPage'), m = $('#main');
   if (p && m) p.style.transform = `translateY(${-m.scrollTop}px)`;
 }
+/* 홈 가로 스와이프 행(to do | habit | project)의 세로 범위(페이지 좌표)와 가로 스크롤 값.
+   이 범위에 놓인 스티커는 화면에 고정되지 않고 행 내용과 함께 가로로 움직인다. */
+function homeRowBand() {
+  if (tab !== 'home') return null;
+  const row = document.getElementById('hswipe'), page = $('#page');
+  if (!row || !page || !row.getBoundingClientRect || !page.getBoundingClientRect) return null;
+  const rr = row.getBoundingClientRect(), pr = page.getBoundingClientRect();
+  if (!rr || !(rr.bottom - rr.top > 0)) return null;
+  return { top: rr.top - pr.top, bottom: rr.bottom - pr.top, left: row.scrollLeft || 0, max: Math.max(0, (row.scrollWidth || 0) - (row.clientWidth || 0)) };
+}
+const stickerInRow = (s, band) => !!band && s.y >= band.top && s.y <= band.bottom;
+/* 새 스티커를 놓을 좌표: 홈 스와이프 행 안이면 지금 보이는 화면 가운데에 두되 행의 가로 스크롤만큼 x를 더해 둔다 → 스와이프하면 행과 함께 이동 */
+function stickerDropPos(yCenter) {
+  const m = $('#main'), W = $('#page').clientWidth;
+  const y = yCenter != null ? yCenter : m.scrollTop + m.clientHeight / 2;
+  const band = homeRowBand();
+  const inRow = !!band && y >= band.top && y <= band.bottom;
+  return { x: inRow ? (W / 2 + band.left) / W : .5, y };
+}
+/* 행이 가로로 스크롤될 때 행 위 스티커만 다시 배치(행 밖 스티커·헤더 스티커는 그대로) */
+function placeRowStickers() {
+  if (tab !== 'home') return;
+  const band = homeRowBand(); if (!band) return;
+  for (const s of curList()) if (!isTopSticker(s) && stickerInRow(s, band)) place(s);
+}
 async function drawStickers() {
   const scope = scopeKey(), list = curList();
   for (const s of list) if (s.text == null && !urls[s.id]) { const b = await DB.get('img:' + s.id); if (b) urls[s.id] = URL.createObjectURL(b); }
@@ -1404,16 +1419,30 @@ async function drawStickers() {
 function place(s) {
   const el = [...document.querySelectorAll('.sticker')].find(e => e.dataset.s === s.id);
   if (!el) return;
-  const layer = $(isTopSticker(s) ? '#stkTop' : '#stkPage');
+  const top = isTopSticker(s), layer = $(top ? '#stkTop' : '#stkPage');
   if (layer && el.parentElement !== layer) layer.appendChild(el); // 헤더↔페이지 경계를 넘을 때 레이어 이동
-  const W = $('#page').clientWidth;
-  Object.assign(el.style, s.text != null ? {fontSize: s.w * W + 'px', color: INKS[s.ink || 0]} : {width: s.w * W + 'px'}, {left: s.x * W + 'px', top: s.y + 'px', transform: `translate(-50%,-50%) rotate(${s.r}rad)`});
+  const W = $('#page').clientWidth, band = top ? null : homeRowBand();
+  const inRow = stickerInRow(s, band);
+  if (el.classList && el.classList.toggle) el.classList.toggle('rowstk', inRow);
+  const left = s.x * W - (inRow ? band.left : 0); // 행 위 스티커는 가로 스크롤만큼 빼서 행 내용과 함께 움직인다
+  Object.assign(el.style, s.text != null ? {fontSize: s.w * W + 'px', color: INKS[s.ink || 0]} : {width: s.w * W + 'px'}, {left: left + 'px', top: s.y + 'px', transform: `translate(-50%,-50%) rotate(${s.r}rad)`});
+}
+/* 디꾸 드래그: 화면 기준 dx,dy만큼 끌었을 때. 홈 스와이프 행 안/밖을 넘나들면 x 좌표계를 바꿔 제자리에서 이어지게 한다 */
+function dragSticker(g, dx, dy, W) {
+  const band = homeRowBand();
+  const y = clampStickerY(g.y + dy, $('#page').offsetHeight);
+  const vx = Math.max(0, Math.min(W, g.vx + dx));
+  const inRow = !!band && y >= band.top && y <= band.bottom;
+  g.s.y = y;
+  g.s.x = inRow ? (vx + band.left) / W : vx / W;
+  place(g.s);
 }
 const toBlob = (c, type, q = .85) => new Promise(ok => c.toBlob(ok, type, q));
 async function placeSticker(blob, width) {
-  const id = uid(), m = $('#main'), W = $('#page').clientWidth;
+  const id = uid(), W = $('#page').clientWidth;
   await DB.set('img:' + id, blob);
-  curListW().push({id, x:.5, y:m.scrollTop + m.clientHeight / 2, w:Math.min(.4, width / W), r:0});
+  const pos = stickerDropPos();
+  curListW().push({id, x:pos.x, y:pos.y, w:Math.min(.4, width / W), r:0});
   sel = id; save(); decoBar(); drawStickers();
 }
 async function addSticker(file) {
@@ -1457,7 +1486,10 @@ let gesture = null;
 function begin() {
   const p = [...fingers.values()], s = curList().find(x => x.id === sel);
   if (p.length >= 2 && s) gesture = {type:'pinch', s, d:Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) || 1, a:Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x), w:s.w, r:s.r};
-  else if (p.length === 1 && p[0].id && s) gesture = {type:'drag', s, px:p[0].x, py:p[0].y, x:s.x, y:s.y, scroll:$('#main').scrollTop};
+  else if (p.length === 1 && p[0].id && s) {
+    const W = $('#page').clientWidth, band = homeRowBand(), row = stickerInRow(s, band);
+    gesture = {type:'drag', s, px:p[0].x, py:p[0].y, x:s.x, y:s.y, scroll:$('#main').scrollTop, vx: s.x * W - (row ? band.left : 0)};
+  }
   else if (p.length === 1) gesture = {type:'scroll', py:p[0].y, scroll:$('#main').scrollTop};
   else gesture = null;
 }
@@ -1478,9 +1510,7 @@ addEventListener('pointermove', e => {
   const p = [...fingers.values()], g = gesture, W = $('#page').clientWidth;
   if (g.type === 'scroll') $('#main').scrollTop = g.scroll - (p[0].y - g.py);
   else if (g.type === 'drag') {
-    g.s.x = Math.min(1, Math.max(0, g.x + (p[0].x - g.px) / W));
-    g.s.y = clampStickerY(g.y + p[0].y - g.py, $('#page').offsetHeight);
-    place(g.s);
+    dragSticker(g, p[0].x - g.px, p[0].y - g.py, W);
   } else if (p.length >= 2) {
     const word = g.s.text != null;
     g.s.w = Math.min(word ? .4 : 2, Math.max(word ? .02 : .06, g.w * Math.hypot(p[1].x - p[0].x, p[1].y - p[0].y) / g.d));
@@ -1942,11 +1972,6 @@ const actions = {
     save(); closeSheet(); render(); toast('삭제했어요');
   },
   /* 프로젝트 */
-  homeSlide(v) {
-    const row = document.getElementById('hswipe'); if (!row) return;
-    const left = v === '1' ? Math.max(0, row.scrollWidth - row.clientWidth) : 0;
-    if (row.scrollTo) row.scrollTo({left, behavior: 'smooth'}); else row.scrollLeft = left;
-  },
   projFilterSet(v) { projFilter = ['all', 'doing', 'todo', 'done'].includes(v) ? v : 'all'; render(); },
   projDoneToggle() { projDoneOpen = !projDoneOpen; render(); },
   projNew() { projStepOpen = null; showSheet(() => projFormSheet('')); },
@@ -1971,8 +1996,16 @@ const actions = {
     const p = pFind(el.dataset.p); if (!p) return;
     const s = pSteps(p).find(x => x.id === v); if (!s) return;
     s.done = !s.done;
-    if (s.done) projStepOpen = s.id;
-    else {
+    if (s.done) {
+      projStepOpen = s.id;
+      // 예전에 적어 둔 메모가 있는 단계를 다시 완료하면 그 메모를 타임라인에도 다시 한 줄 남긴다
+      if (s.memo && !s.logId) {
+        p.logs = pLogs(p);
+        const lid = uid();
+        p.logs.unshift({ id: lid, date: pTodayK(), text: `✓ ${s.text} · ${s.memo}` });
+        s.logId = lid;
+      }
+    } else {
       if (projStepOpen === s.id) projStepOpen = null;
       if (s.logId) { p.logs = pLogs(p).filter(l => l.id !== s.logId); s.logId = null; }
     }
@@ -2114,10 +2147,10 @@ document.addEventListener('submit', e => {
     S.plans.push({id:uid(), ...next});
   }
   if (f.dataset.f === 'text') {
-    const old = curList().find(x => x.id === v.id), m = $('#main');
+    const m = $('#main');
     if (!v.t.trim()) return;
     if (old) old.text = v.t.trim();
-    else curListW().push({id:v.id, text:v.t.trim(), x:.5, y:m.scrollTop + m.clientHeight / 2, w:.045, r:0, ink:0});
+    else { const pos = stickerDropPos(); curListW().push({id:v.id, text:v.t.trim(), x:pos.x, y:pos.y, w:.045, r:0, ink:0}); }
     sel = v.id; save(); closeSheet(); decoBar(); drawStickers(); return;
   }
   if (f.dataset.f === 'expense') {
@@ -2348,7 +2381,7 @@ addEventListener('resize', () => curList().forEach(place));
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
-  if (el && el.name === 'pmode') {
+  if (el && el.name === 'mode') {
     const form = el.closest && el.closest('form');
     if (form) form.querySelectorAll('[data-for-mode]').forEach(n => { n.hidden = n.dataset.forMode !== el.value; });
   }

@@ -788,10 +788,6 @@ body.hasbg #app > header{background:rgba(248,247,243,var(--card-a-soft,.56));-we
 .hswipe::-webkit-scrollbar{display:none}
 .hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);min-width:0;padding-inline:0;scroll-snap-align:start}
 .hswipe .head h2{font-size:1.15rem}
-.hdots{display:flex;justify-content:center;gap:4px;padding:4px 0 0}
-.hdots button{width:20px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}
-.hdots button::before{content:'';width:5px;height:5px;border-radius:99px;background:#d6d1c6;transition:width .2s ease,background .2s ease}
-.hdots button.on::before{width:15px;background:var(--ink)}
 /* 홈 프로젝트 미니 카드 */
 .pmini{display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 0;width:100%;text-align:left}
 .pmini .grow{flex:1;min-width:0;display:block}
@@ -915,7 +911,6 @@ body.hasbg[data-bg="card"] #view > .hswipe,
 body[data-theme="neu"] #view > .hswipe{--hpad:12px;--hgap:16px;margin:10px 12px;padding:12px var(--hpad)}
 body[data-theme="neu"] #view > .hswipe{background:var(--paper);border:1px solid rgba(255,255,255,.55);border-radius:18px;box-shadow:var(--neu-up)}
 body.hasbg[data-theme="neu"] #view > .hswipe{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
-body.hasbg #view > .hdots,body[data-theme="neu"] #view > .hdots{padding-top:6px}
 body.hasbg[data-bg="card"] #view > .pbody,
 body[data-theme="neu"] #view > .pbody{--ppad:14px;margin:10px 12px;padding:4px 0 6px;border-radius:18px}
 body.hasbg[data-bg="card"] #view > .pbody{-webkit-backdrop-filter:blur(var(--card-blur,8px));backdrop-filter:blur(var(--card-blur,8px));background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
@@ -944,3 +939,26 @@ body[data-theme="neu"] .pquick input{background:var(--paper);border-radius:10px;
 body.hasbg[data-theme="neu"] .pcard,
 body.hasbg[data-theme="neu"] .pnote{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:none}
 body.hasbg[data-theme="neu"] :is(.pcard,.pnote,.pcemo,.phead .pemo,.pchip,.pseg3 button,.pseg button,.pseg-r label span,.pdday,.paddbig,.pchip.on,.pseg3 button.on,.pseg button.on,.ppill,.pform .hfd,.pstepedit input,.paddstep input,.pquick input){box-shadow:none !important}
+
+/* ===== v24: 홈 스와이프 점 표시 제거 + 홈 세로 여백 살짝 조이기(점점 조밀한 카드/섹션 간격) ===== */
+/* 일반(종이 플랫) 홈: 섹션 위 여백 14→9px, 빈 칸 150→118px — 숨 쉴 틈은 남기고 조금만 당긴다 */
+body.home #view > .sec{padding-top:9px}
+body.home #view > .sec.compact{padding-top:10px;padding-bottom:2px}
+body.home .hswipe > .sec{padding-top:9px;padding-bottom:2px}
+body.home #view > .blank{height:118px}
+/* 종이 카드 모드(배경 사진): 카드 사이 간격을 8→5px, 안쪽 여백도 조금씩 줄여 일기·가계부까지 한눈에 */
+body.home.hasbg[data-bg="card"] #view > .sec{margin:5px 12px;padding:10px 14px 7px}
+body.home.hasbg[data-bg="card"] #view > .sec.compact{padding:10px 14px 5px}
+body.home.hasbg[data-bg="card"] #view > .blank{height:12px}
+body.home.hasbg[data-bg="card"] #view > .hswipe{margin:5px 12px;padding:10px var(--hpad)}
+body.home.hasbg[data-bg="card"] #view > .hswipe > .sec{padding:9px 0 2px}
+body.home.hasbg[data-bg="card"] #view > .sec:last-child{padding-bottom:9px}
+/* 뉴모피즘 홈: 같은 결로 살짝만 */
+body.home[data-theme="neu"] #view > .sec{margin:6px 12px;padding:10px 14px 7px}
+body.home[data-theme="neu"] #view > .sec.compact{padding:10px 14px 5px}
+body.home[data-theme="neu"] #view > .blank{height:12px}
+body.home[data-theme="neu"] #view > .hswipe{margin:6px 12px;padding:10px var(--hpad)}
+body.home[data-theme="neu"] #view > .hswipe > .sec{padding:9px 0 2px}
+body.home.hasbg[data-theme="neu"] #view > .sec{margin:5px 12px;padding:10px 14px 7px}
+body.home.hasbg[data-theme="neu"] #view > .blank{height:12px}
+body.home.hasbg[data-theme="neu"] #view > .hswipe{margin:5px 12px;padding:10px var(--hpad)}
