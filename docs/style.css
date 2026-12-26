@@ -327,6 +327,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tcheck{width:19px;height:19px;border:1.2px solid var(--ink);border-radius:7px;flex:none;font-size:10px;line-height:16px;text-align:center;color:transparent;padding:0}
 .tcheck.on{background:var(--ink);color:#fff}
 .trow .tgrow{flex:1;min-width:0;font-size:.84rem;overflow-wrap:anywhere;line-height:1.4}
+.trow.done{text-decoration:none}
 .trow.done .tgrow{color:var(--faint);text-decoration:line-through}
 .tmore{color:var(--sub);width:26px;height:28px;font-size:1.15rem;line-height:1;flex:none;padding:0}
 .tempty-row{color:var(--faint);font-size:.7rem;padding:4px 0 8px}
