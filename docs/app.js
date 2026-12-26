@@ -13,10 +13,11 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}});
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null;
+let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projQuickAdd = true;
 const urls = {};
 const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.'));
 
@@ -711,6 +712,240 @@ const repaintPanel = () => { if (sheet && !$('#sheet').hidden) $('#panel').inner
 const diaryBox = k => `<textarea class="diary" data-i="diary" data-d="${k}" placeholder="오늘은…">${esc(S.diary[k])}</textarea>`;
 const long = d => `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})`;
 
+/* ---------- 프로젝트(project) 엔진 ---------- */
+const P_STATUS = {todo: '미진행', doing: '진행중', done: '완료'};
+const P_STATUS_KEYS = ['todo', 'doing', 'done'];
+const P_MODES = [['check', '체크리스트'], ['metric', '수치·금액'], ['note', '자유 메모']];
+const P_EMOJI_FALLBACK = ['🎯', '🌱', '📌', '✨', '🚀', '🧩'];
+const pAll = () => (Array.isArray(S.projects) ? S.projects : (S.projects = []));
+const pFind = id => pAll().find(x => x && x.id === id) || null;
+const pStatus = p => (p && (p.status === 'doing' || p.status === 'done')) ? p.status : 'todo';
+const pMode = p => (p && (p.mode === 'metric' || p.mode === 'note')) ? p.mode : 'check';
+const pSteps = p => (p && Array.isArray(p.steps) ? p.steps : []);
+const pLogs = p => (p && Array.isArray(p.logs) ? p.logs : []);
+const pMetric = p => (p && p.metric && typeof p.metric === 'object') ? p.metric : {startVal:null, current:0, target:0, unit:''};
+const pEmoji = (p, i = 0) => (p && p.emoji) || guessProjectEmoji(p && p.title, i);
+const pIsDate = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+const pTodayK = () => kstKey(Date.now()); // D-day·기록 날짜는 KST 기준
+const mdot = k => `${+String(k).slice(5, 7)}.${String(k).slice(8, 10)}`;
+const pHasStart = m => m && m.startVal != null && m.startVal !== '' && Number.isFinite(+m.startVal);
+const pStepStat = p => { const st = pSteps(p); return {done: st.filter(s => s && s.done).length, total: st.length}; };
+function guessProjectEmoji(title, i = 0) {
+  const n = String(title || '');
+  if (/토익|토플|아이엘츠|영어|시험|자격증|공부|모의고사|단어|독서|책|수능|오픽/.test(n)) return '📚';
+  if (/다이어트|운동|헬스|체중|몸무게|감량|러닝|마라톤|근력|kg/i.test(n)) return '🏃';
+  if (/저축|모으|적금|예금|돈|만원|재테크|주식|펀드|경제/.test(n)) return '💰';
+  if (/여행|트립|유럽|제주/.test(n)) return '✈️';
+  if (/아이패드|맥북|노트북|컴퓨터|구매|쇼핑/.test(n)) return '🛍️';
+  if (/집|이사|인테리어|정리/.test(n)) return '🏠';
+  if (/요리|레시피|베이킹/.test(n)) return '🍳';
+  return P_EMOJI_FALLBACK[Math.abs(i) % P_EMOJI_FALLBACK.length];
+}
+/* 숫자 입력: 쉼표·공백·'원' 허용, '5만'·'1.5억' 같은 축약도 허용. 숫자가 아니면 null */
+function pParseNum(v) {
+  const t = String(v ?? '').replace(/[,\s]/g, '').replace(/원$/, '');
+  if (!t) return null;
+  let mult = 1, body = t;
+  const mm = t.match(/^(-?\d+(?:\.\d+)?)(만|억)$/);
+  if (mm) { body = mm[1]; mult = mm[2] === '억' ? 1e8 : 1e4; }
+  if (!/^-?\d+(?:\.\d+)?$/.test(body)) return null;
+  const n = Number(body) * mult;
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+const pRound = n => Math.round((+n || 0) * 100) / 100;
+/* 카드에 짧게 보여줄 숫자: 450000 → 45만, 1300000 → 130만, 58.5 → 58.5 */
+function pNumFmt(n) {
+  const v = Math.round((+n || 0) * 100) / 100, a = Math.abs(v);
+  if (a >= 1e8) return (v / 1e8).toFixed(1).replace(/\.0$/, '') + '억';
+  if (a >= 1e4) return (v / 1e4).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, '') + '만';
+  const neg = v < 0, abs = Math.abs(v);
+  const s = Number.isInteger(abs) ? String(abs) : String(abs).replace(/0+$/, '');
+  const [ip, fp] = s.split('.');
+  return (neg ? '-' : '') + ip.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fp ? '.' + fp : '');
+}
+/* end 날짜와 KST 오늘 차이: D-N / D-DAY / D+N (end 없으면 null) */
+function pDday(p, todayK = pTodayK()) {
+  const end = p && pIsDate(p.end) ? p.end : '';
+  if (!end) return null;
+  const diff = calDayDiff(end, todayK);
+  if (diff > 0) return {diff, cls: 'd-left', label: `D-${diff}`};
+  if (diff === 0) return {diff, cls: 'd-day', label: 'D-DAY'};
+  return {diff, cls: 'd-over', label: `D+${-diff}`};
+}
+/* 달성률: 체크리스트는 done/total, 수치·금액은 시작값(없으면 0)에서 목표까지의 이동 비율.
+   늘어나는 목표(0→130만)와 줄어드는 목표(62→52kg, 0→-10kg) 모두 같은 식으로 계산한다. */
+function pPct(p) {
+  const mode = pMode(p);
+  if (mode === 'check') { const s = pStepStat(p); return s.total ? Math.round(s.done / s.total * 100) : 0; }
+  if (mode === 'metric') {
+    const m = pMetric(p), cur = +m.current || 0, tgt = +m.target || 0;
+    const st = pHasStart(m) ? +m.startVal : 0, den = tgt - st;
+    if (!den) return 0;
+    return Math.max(0, Math.min(100, Math.round((cur - st) / den * 100)));
+  }
+  return 0;
+}
+function pReadout(p) {
+  const mode = pMode(p);
+  if (mode === 'check') { const s = pStepStat(p); return `${s.done}/${s.total} · ${pPct(p)}%`; }
+  if (mode === 'metric') {
+    const m = pMetric(p), unit = m.unit || '';
+    const cur = pNumFmt(m.current), tgt = pNumFmt(m.target) + unit;
+    return pHasStart(m) ? `${pNumFmt(m.startVal)} → ${cur} / ${tgt} · ${pPct(p)}%` : `${cur} / ${tgt} · ${pPct(p)}%`;
+  }
+  const lg = pLogs(p).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  if (lg) return `${mdot(lg.date)} · ${lg.text}`;
+  return p.note ? p.note : '자유 메모';
+}
+/* 자동 정렬: 진행중 → 미진행 → 완료. 진행중·미진행은 마감이 가까운 순(마감 없는 항목은 뒤), 그다음 최신. 완료는 최근 완료 순. */
+function projectSorted(list) {
+  const rank = s => (s === 'doing' ? 0 : s === 'todo' ? 1 : 2);
+  return (Array.isArray(list) ? list : pAll()).slice().sort((a, b) => {
+    const stA = pStatus(a), stB = pStatus(b), ra = rank(stA), rb = rank(stB);
+    if (ra !== rb) return ra - rb;
+    if (stA === 'done') return ((+b.completedAt || 0) - (+a.completedAt || 0)) || ((+b.createdAt || 0) - (+a.createdAt || 0));
+    const ae = pIsDate(a.end) ? a.end : '', be = pIsDate(b.end) ? b.end : '';
+    if (ae && be && ae !== be) return ae < be ? -1 : 1;
+    if (!!ae !== !!be) return ae ? -1 : 1;
+    return (+b.createdAt || 0) - (+a.createdAt || 0);
+  });
+}
+function pSetStatus(p, st) {
+  if (!p) return;
+  p.status = P_STATUS_KEYS.includes(st) ? st : 'todo';
+  if (p.status === 'done') { if (!p.completedAt) p.completedAt = Date.now(); }
+  else p.completedAt = null;
+}
+
+/* 홈 가로 스와이프 행: to do | habit | project(반 폭 3칸, 2칸이 보이는 뷰포트) */
+function pMiniRow(p, todayK) {
+  const mode = pMode(p), d = pDday(p, todayK), pct = pPct(p);
+  const sub = mode === 'note'
+    ? `<small class="pmini-note">${esc(p.note || (pLogs(p)[0] ? pLogs(p)[0].text : '자유 메모'))}</small>`
+    : `<span class="mbar pminibar"><i style="width:${pct}%"></i></span>`;
+  return `<button type="button" class="pmini" data-a="projOpen" data-v="${esc(p.id)}" aria-label="${esc(p.title)} 상세 열기">
+    <span class="hemo">${esc(pEmoji(p))}</span>
+    <span class="grow"><span class="pmini-l1"><b>${esc(p.title)}</b>${d ? `<em class="pdday ${d.cls}">${d.label}</em>` : ''}</span>${sub}</span>
+  </button>`;
+}
+function projectHomeSec() {
+  const todayK = pTodayK(), active = projectSorted(pAll()).filter(p => pStatus(p) !== 'done');
+  const doing = active.filter(p => pStatus(p) === 'doing').length, top = active.slice(0, 3);
+  return `<section class="sec hcol">${head('project', active.length ? `<b>${doing}</b>/${active.length}` : '', 'project')}
+    ${top.map(p => pMiniRow(p, todayK)).join('') || '<div class="pempty-row">＋ 프로젝트를 추가해 보세요</div>'}
+    <button type="button" class="pminadd" data-a="projNew">＋ 프로젝트</button></section>`;
+}
+function pCard(p, todayK) {
+  const st = pStatus(p), mode = pMode(p), d = pDday(p, todayK), pct = pPct(p), read = pReadout(p);
+  return `<article class="pcard${st === 'doing' ? ' pdoing' : ''}${st === 'done' ? ' pdone' : ''}">
+    <button type="button" class="pcopen" data-a="projOpen" data-v="${esc(p.id)}" aria-label="${esc(p.title)} 상세 열기"></button>
+    <div class="pcin">
+      <div class="pctop">
+        <span class="pcemo">${esc(pEmoji(p))}</span>
+        <b class="pctitle">${st === 'done' ? '<i class="pctick" aria-hidden="true">✓</i>' : ''}${esc(p.title)}</b>
+        <button type="button" class="ppill ${st}" data-a="projCycle" data-v="${esc(p.id)}" aria-label="상태 ${P_STATUS[st]} · 눌러서 바꾸기">${P_STATUS[st]}</button>
+        ${d ? `<span class="pdday ${d.cls}">${d.label}</span>` : ''}
+      </div>
+      <div class="pcbot${mode === 'note' ? ' only' : ''}">${mode !== 'note' ? `<div class="mbar pcbar"><i style="width:${pct}%"></i></div>` : ''}<span class="pcread">${esc(read)}</span></div>
+    </div>
+  </article>`;
+}
+
+/* 프로젝트 상세 시트 */
+function pStepHtml(p, s) {
+  const open = projStepOpen === s.id;
+  return `<div class="pstep${s.done ? ' on' : ''}">
+    <button type="button" class="pscheck${s.done ? ' on' : ''}" data-a="projStepToggle" data-p="${esc(p.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}">✓</button>
+    <button type="button" class="pstext" data-a="projStepOpen" data-p="${esc(p.id)}" data-v="${esc(s.id)}"><span>${esc(s.text)}</span>${s.memo ? `<small>${esc(s.memo)}</small>` : ''}</button>
+    <button type="button" class="psdel" data-a="projStepDel" data-p="${esc(p.id)}" data-v="${esc(s.id)}" aria-label="단계 삭제">×</button>
+    ${open ? `<form class="pstepedit" data-f="projStepEdit" data-p="${esc(p.id)}" data-v="${esc(s.id)}">
+      <input name="text" value="${esc(s.text)}" placeholder="할 일" aria-label="단계 이름" autocomplete="off" required>
+      <input name="memo" id="pstepMemoInput" value="${esc(s.memo || '')}" placeholder="간단 메모 (예: 640점 나옴!)" aria-label="단계 메모" autocomplete="off" enterkeyhint="done">
+      <button type="submit" class="pgo">저장</button>
+    </form>` : ''}
+  </div>`;
+}
+function projDetailSheet(id) {
+  const p = pFind(id); if (!p) return '';
+  const st = pStatus(p), mode = pMode(p), d = pDday(p), pct = pPct(p), todayK = pTodayK();
+  const m = pMetric(p), unit = m.unit || '', steps = pSteps(p), sd = pStepStat(p).done;
+  const logs = pLogs(p).map((l, i) => ({l, i})).sort((a, b) => String(b.l.date).localeCompare(String(a.l.date)) || (a.i - b.i)).slice(0, 50).map(x => x.l);
+  const sub = [mode === 'note' ? '자유 메모' : mode === 'metric' ? (pHasStart(m) ? `${pNumFmt(m.startVal)} → ${pNumFmt(m.target)}${unit}` : `목표 ${pNumFmt(m.target)}${unit}`) : '체크리스트', p.start ? `${mdot(p.start)} 시작` : '', p.end ? `${mdot(p.end)} 마감` : '', d ? d.label : ''].filter(Boolean).join(' · ');
+  let body = '';
+  if (mode === 'check') {
+    body += `<div class="pprog"><div class="pprog-t"><b>${sd}<span>/${steps.length}</span></b><em>${pct}%</em></div><div class="mbar ppbar"><i style="width:${pct}%"></i></div></div>
+      <div class="psec-t">체크리스트 <small>${sd}/${steps.length}</small></div>
+      <div class="psteps">${steps.length ? steps.map(s => pStepHtml(p, s)).join('') : '<div class="ptempty">아직 단계가 없어요. 아래에서 첫 단계를 추가해 보세요.</div>'}</div>
+      <form class="paddstep" data-f="projStepAdd" data-p="${esc(p.id)}"><input name="text" id="pstepAddInput" placeholder="+ 단계 추가 (예: 모의고사 1회)" autocomplete="off" enterkeyhint="done" required><button type="submit">추가</button></form>`;
+  } else if (mode === 'metric') {
+    body += `<div class="pprog"><div class="pprog-t"><b>${pNumFmt(m.current)}<span>${esc(unit)}</span></b><em>${pct}%</em></div>
+        <small class="pprog-s">목표 ${pNumFmt(m.target)}${esc(unit)}${pHasStart(m) ? ` · 시작 ${pNumFmt(m.startVal)}${esc(unit)}` : ''}</small>
+        <div class="mbar ppbar"><i style="width:${pct}%"></i></div></div>
+      <div class="psec-t">빠른 기록 <small>${projQuickAdd ? '더하기' : '현재값 입력'}</small></div>
+      <div class="pquickwrap">
+        <div class="pseg"><button type="button" class="${projQuickAdd ? 'on' : ''}" data-a="projQuickMode" data-v="add">＋ 더하기</button><button type="button" class="${projQuickAdd ? '' : 'on'}" data-a="projQuickMode" data-v="set">값 입력</button></div>
+        <form class="pquick pmetricquick" data-f="projQuick" data-p="${esc(p.id)}" data-k="${projQuickAdd ? 'add' : 'set'}">
+          <input name="val" inputmode="decimal" placeholder="${projQuickAdd ? `더할 값${unit ? ' (' + esc(unit) + ')' : ''}` : `현재값${unit ? ' (' + esc(unit) + ')' : ''}`}" autocomplete="off" required aria-label="${projQuickAdd ? '더할 값' : '현재값'}">
+          <input name="memo" placeholder="간단 메모 (예: 알바비에서 뗌, 공복 몸무게)" autocomplete="off" enterkeyhint="done" aria-label="간단 메모">
+          <button type="submit" class="pgo">기록</button>
+        </form>
+      </div>`;
+  }
+  if (p.note) body += `<div class="pnote">${esc(p.note)}</div>`;
+  const logForm = `<div class="psec-t">한 일 기록 <small>한 일 + 간단 메모</small></div>
+    <form class="pquick plog" data-f="projLog" data-p="${esc(p.id)}">
+      <input type="date" name="date" value="${todayK}" aria-label="기록 날짜">
+      <input name="text" placeholder="한 일 + 간단 메모 (예: 모의고사 640점)" autocomplete="off" enterkeyhint="done" required aria-label="한 일과 간단 메모">
+      <button type="submit" class="pgo">추가</button>
+    </form>`;
+  const logsHtml = `<div class="psec-t">기록 <small>${logs.length}</small></div>
+    ${logs.length ? `<div class="plogs">${logs.map(l => `<div class="plogrow"><b>${mdot(l.date)}</b><span>${esc(l.text)}</span><button type="button" class="plogdel" data-a="projLogDel" data-p="${esc(p.id)}" data-v="${esc(l.id)}" aria-label="기록 삭제">×</button></div>`).join('')}</div>` : '<div class="ptempty sm" style="padding-inline:var(--pad)">아직 기록이 없어요.</div>'}`;
+  return `<div class="phead"><span class="pemo">${esc(pEmoji(p))}</span><div class="phead-t"><b>${esc(p.title)}</b><small>${esc(sub)}</small></div><button type="button" data-a="close">닫기</button></div>
+    <div class="pseg3">${P_STATUS_KEYS.map(k => `<button type="button" class="${st === k ? 'on' : ''}" data-a="projStatus" data-v="${k}" data-p="${esc(p.id)}">${P_STATUS[k]}</button>`).join('')}</div>
+    ${body}${logForm}${logsHtml}
+    <div class="pfoot"><button type="button" class="pedit" data-a="projEdit" data-v="${esc(p.id)}">수정</button><button type="button" class="pdel" data-a="projDel" data-v="${esc(p.id)}">삭제</button></div>`;
+}
+
+/* 프로젝트 추가·수정 모달 */
+function projFormSheet(id) {
+  const p = id ? pFind(id) : null;
+  if (id && !p) return '';
+  const st = p ? pStatus(p) : 'todo', md = p ? pMode(p) : 'check', mt = p ? pMetric(p) : {startVal: null, current: 0, target: 0, unit: ''};
+  return `${title(p ? '프로젝트 수정' : '새 프로젝트', '<button data-a="close">닫기</button>')}
+  <form class="hform pform" data-f="projSave" data-id="${p ? esc(p.id) : ''}">
+    <label class="hfemoji-top">
+      <span class="hfemo-lbl">이모지</span>
+      <input name="emoji" class="hfemo" value="${esc(p ? p.emoji || '' : '')}" inputmode="text" enterkeyhint="done" placeholder="🎯" aria-label="이모지 직접 입력" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="hfemo-tip">눌러서 키보드에서 이모지 입력</span>
+    </label>
+    <input name="title" class="hfin" placeholder="프로젝트 이름 (예: 토익 700점)" value="${esc(p ? p.title : '')}" required autocomplete="off">
+    <div class="hfrow"><span class="hfl">상태</span><span class="pseg-r">${P_STATUS_KEYS.map(k => `<label><input type="radio" name="status" value="${k}"${st === k ? ' checked' : ''}><span>${P_STATUS[k]}</span></label>`).join('')}</span></div>
+    <div class="hfrow"><span class="hfl">기간</span><input type="date" name="start" class="hfd" value="${esc(p ? p.start || '' : '')}" aria-label="시작일 (선택)"><span class="hff">–</span><input type="date" name="end" class="hfd" value="${esc(p ? p.end || '' : '')}" aria-label="마감일 (선택)"></div>
+    <div class="hfrow"><span class="hfl">방식</span><span class="pseg-r">${P_MODES.map(([k, l]) => `<label><input type="radio" name="mode" value="${k}"${md === k ? ' checked' : ''}><span>${l}</span></label>`).join('')}</span></div>
+    <div class="pmodebox" data-for-mode="check"${md === 'check' ? '' : ' hidden'}><p class="ptip">세부 단계는 저장한 뒤 상세 화면에서 추가하고 체크할 수 있어요.</p></div>
+    <div class="pmodebox" data-for-mode="metric"${md === 'metric' ? '' : ' hidden'}>
+      <div class="hfrow"><span class="hfl">시작값</span><input name="startVal" class="hft" inputmode="decimal" placeholder="선택" value="${mt.startVal != null && mt.startVal !== '' ? esc(String(mt.startVal)) : ''}" aria-label="시작값 (선택)"><span class="hfl">현재값</span><input name="current" class="hft" inputmode="decimal" value="${p ? esc(String(mt.current ?? '')) : ''}" aria-label="현재값"><span class="hfl">목표값</span><input name="target" class="hft" inputmode="decimal" value="${p && mt.target ? esc(String(mt.target)) : ''}" aria-label="목표값"></div>
+      <div class="hfrow"><span class="hfl">단위</span><input name="unit" class="hfu" placeholder="원 · kg · 회" value="${esc(mt.unit || '')}" aria-label="단위"></div>
+      <p class="ptip">예: 0 → 130만원 모으기 · 62 → 52kg 줄이기 · 0 → -10kg</p>
+    </div>
+    <input name="note" class="hfin" placeholder="짧은 메모 (선택)" value="${esc(p ? p.note || '' : '')}" autocomplete="off">
+    <button class="hfok" type="submit">${p ? '저장' : '추가'}</button>
+    ${p ? `<button type="button" class="pdel" data-a="projDel" data-v="${esc(p.id)}">이 프로젝트 삭제</button>` : ''}
+  </form>`;
+}
+/* 홈 스와이프 행의 점 표시 동기화 */
+function syncHomeSwipe() {
+  const row = document.getElementById('hswipe'); if (!row) return;
+  const dots = [...document.querySelectorAll('#homeDots button')];
+  const upd = () => {
+    const max = row.scrollWidth - row.clientWidth;
+    const page = max > 4 && row.scrollLeft > max / 2 ? 1 : 0;
+    dots.forEach((b, i) => { b.classList.toggle('on', i === page); if (i === page) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+  };
+  if (row.addEventListener) row.addEventListener('scroll', upd, {passive: true});
+  upd();
+}
+
 /* ---------- 화면 ---------- */
 const views = {
   home() {
@@ -718,7 +953,12 @@ const views = {
     const hl = S.habits.filter(h => !h.archived), due = hl.filter(h => scheduled(h, now)).length, hdone = hl.filter(h => (((h.marks || {})[k]) || 0) === 1).length;
     return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2, null, 2)}</section>
     <section class="blank"></section>
-    <div class="cols"><section class="sec">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section><section class="sec">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section></div>
+    <div class="hswipe" id="hswipe">
+      <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section>
+      <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section>
+      ${projectHomeSec()}
+    </div>
+    <div class="hdots" id="homeDots"><button type="button" class="on" data-a="homeSlide" data-v="0" aria-label="할 일·습관 보기"></button><button type="button" data-a="homeSlide" data-v="1" aria-label="습관·프로젝트 보기"></button></div>
     <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
     <section class="sec">${head('money', `<b>${won(monthTotals(now.getFullYear(), now.getMonth()).exp)}</b>`, 'money')}${txsOn(k).slice(0, 3).map(mTxRow).join('')}${mQuickForm(k)}</section>`;
   },
@@ -790,6 +1030,29 @@ const views = {
           ${arch.length ? `<button class="harch" data-a="hArchToggle">보관된 목표 ${arch.length}개 ${archOpen ? '숨기기' : '보기'}</button>` + (archOpen ? arch.map(h => `<div class="hrow arch"><span class="hemo">${esc(emojiOf(h))}</span><span class="grow">${esc(h.name)}</span><button class="hact" data-a="hUnarchive" data-v="${esc(h.id)}">복원</button><button class="hact" data-a="hDel" data-v="${esc(h.id)}">삭제</button></div>`).join('') : '') : ''}
         </section>`;
   },
+  project() {
+    const all = pAll(), todayK = pTodayK(), sorted = projectSorted(all);
+    const doing = all.filter(p => pStatus(p) === 'doing').length, done = all.filter(p => pStatus(p) === 'done').length;
+    const f = ['all', 'doing', 'todo', 'done'].includes(projFilter) ? projFilter : 'all';
+    const act = sorted.filter(p => pStatus(p) !== 'done' && (f === 'all' || pStatus(p) === f));
+    const fin = sorted.filter(p => pStatus(p) === 'done' && (f === 'all' || f === 'done'));
+    const chips = [['all', '전체'], ['doing', '진행중'], ['todo', '미진행'], ['done', '완료']];
+    const doneShown = projDoneOpen || f === 'done';
+    let body = '';
+    if (f !== 'done') body += act.map(p => pCard(p, todayK)).join('');
+    if (fin.length) {
+      body += `<button type="button" class="pdone-div" data-a="projDoneToggle" aria-expanded="${doneShown}"><span>✓ 완료됨 ${fin.length}</span><i>${doneShown ? '접기 ▴' : '펼치기 ▾'}</i></button>`;
+      if (doneShown) body += fin.map(p => pCard(p, todayK)).join('');
+    }
+    if (!all.length) body = '<div class="pempty">아직 프로젝트가 없어요.<br>토익 점수, 다이어트, 모으기처럼<br>이루고 싶은 걸 하나 적어 보세요 🌱</div>';
+    else if (!body) body = '<div class="pempty sm">해당하는 프로젝트가 없어요</div>';
+    return `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>project</h2><small>진행중 <b>${doing}</b> · 완료 <b>${done}</b></small><button type="button" class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button><button type="button" class="padd" data-a="projNew" aria-label="프로젝트 추가">＋</button></div></div>
+      <div class="pbody">
+        <div class="pbar"><div class="pchips">${chips.map(([v, l]) => `<button type="button" class="pchip${f === v ? ' on' : ''}" data-a="projFilterSet" data-v="${v}">${l}</button>`).join('')}</div></div>
+        <div class="plist">${body}</div>
+        <button type="button" class="paddbig" data-a="projNew">＋ 새 프로젝트</button>
+      </div>`;
+  },
   money() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), vt = mTab();
     const body = vt === 'cal' ? mCalView(y, m) : vt === 'stats' ? mStatsView(y, m) : vt === 'fixed' ? mFixedView(y, m) : mListView(y, m);
@@ -797,7 +1060,7 @@ const views = {
   }
 };
 
-/* ---------- 다꾸 스코프 (홈/먼슬리/하루일기/일기목록/투두/해빗/가계부) ---------- */
+/* ---------- 다꾸 스코프 (홈/먼슬리/하루일기/일기목록/투두/해빗/가계부/프로젝트) ---------- */
 function scopeKey() {
   if (tab === 'month') return `month:${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}`;
   if (tab === 'day') return `diary:${key(cursor)}`;
@@ -805,6 +1068,7 @@ function scopeKey() {
   if (tab === 'todo') return 'todo';
   if (tab === 'habit') return 'habit';
   if (tab === 'money') return 'money';
+  if (tab === 'project') return 'project';
   return 'home';
 }
 const curList = () => tab === 'home' ? S.stickers : (S.decos[scopeKey()] || []);
@@ -816,16 +1080,17 @@ function render() {
   const v = $('#view');
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
-  $('#decoBtn').hidden = tab === 'todo' || tab === 'habit' || tab === 'money';
+  $('#decoBtn').hidden = tab === 'todo' || tab === 'habit' || tab === 'money' || tab === 'project';
   shownDay = key(new Date());
   v.innerHTML = views[tab]();
   drawStickers();
+  syncHomeSwipe();
 }
 
 /* ---------- 시트 ---------- */
 let sheet = null;
 function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); }
-function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; }
+function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; }
 function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
@@ -1418,6 +1683,7 @@ async function importBackup(file) {
 }
 
 function migrate(data) {
+  data = data && typeof data === 'object' ? data : {};
   const next = {...fresh(), ...data};
   next.decos = next.decos || {};
   next.stickers = next.stickers || [];
@@ -1460,6 +1726,25 @@ function migrate(data) {
   if (!next.moneyAssets.length) next.moneyAssets = assetDefaults();
   next.fixed = Array.isArray(next.fixed) ? next.fixed : [];
   next.calColors = (next.calColors && typeof next.calColors === 'object') ? next.calColors : {};
+  /* 프로젝트: 없거나 깨져 들어와도 기존 데이터 영향 없이 안전하게 기본값을 채운다 */
+  next.projects = (Array.isArray(next.projects) ? next.projects : []).filter(p => p && typeof p === 'object').map((p, i) => {
+    const num = (v, d) => (v != null && v !== '' && Number.isFinite(+v)) ? +v : d;
+    if (!p.id) p.id = uid();
+    p.title = String(p.title || '');
+    p.emoji = p.emoji || guessProjectEmoji(p.title, i);
+    p.status = (p.status === 'doing' || p.status === 'done') ? p.status : 'todo';
+    p.start = pIsDate(p.start) ? p.start : '';
+    p.end = pIsDate(p.end) ? p.end : '';
+    p.mode = (p.mode === 'metric' || p.mode === 'note') ? p.mode : 'check';
+    const mt = (p.metric && typeof p.metric === 'object') ? p.metric : {};
+    p.metric = { startVal: (mt.startVal != null && mt.startVal !== '' && Number.isFinite(+mt.startVal)) ? +mt.startVal : null, current: num(mt.current, 0), target: num(mt.target, 0), unit: String(mt.unit || '') };
+    p.steps = (Array.isArray(p.steps) ? p.steps : []).filter(s => s && typeof s === 'object').map(s => ({ id: s.id || uid(), text: String(s.text || ''), done: !!s.done, memo: String(s.memo || ''), logId: s.logId || null }));
+    p.logs = (Array.isArray(p.logs) ? p.logs : []).filter(l => l && typeof l === 'object' && l.text != null).map(l => ({ id: l.id || uid(), date: pIsDate(l.date) ? l.date : key(new Date()), text: String(l.text) }));
+    p.note = String(p.note || '');
+    p.createdAt = num(p.createdAt, Date.now());
+    p.completedAt = (p.status === 'done') ? num(p.completedAt, p.createdAt) : null;
+    return p;
+  });
   next.bgMode = ['card', 'blur', 'full'].includes(next.bgMode) ? next.bgMode : 'card';
   next.bgBlur = Math.max(0, Math.min(20, data.bgBlur != null && Number.isFinite(+data.bgBlur) ? +data.bgBlur : 8));
   if (data.bgAlpha == null && data.dim != null && Number.isFinite(+data.dim)) next.bgAlpha = Math.max(30, Math.min(95, 100 - (+data.dim))); // 예전 '흰색 덮개'(dim) → 톤/카드 불투명도로 이전
@@ -1655,6 +1940,60 @@ const actions = {
   tDel(v, el) {
     const k = el.dataset.d; S.todos[k] = (S.todos[k] || []).filter(x => x.id !== v);
     save(); closeSheet(); render(); toast('삭제했어요');
+  },
+  /* 프로젝트 */
+  homeSlide(v) {
+    const row = document.getElementById('hswipe'); if (!row) return;
+    const left = v === '1' ? Math.max(0, row.scrollWidth - row.clientWidth) : 0;
+    if (row.scrollTo) row.scrollTo({left, behavior: 'smooth'}); else row.scrollLeft = left;
+  },
+  projFilterSet(v) { projFilter = ['all', 'doing', 'todo', 'done'].includes(v) ? v : 'all'; render(); },
+  projDoneToggle() { projDoneOpen = !projDoneOpen; render(); },
+  projNew() { projStepOpen = null; showSheet(() => projFormSheet('')); },
+  projOpen(v) { projStepOpen = null; projQuickAdd = true; showSheet(() => projDetailSheet(v)); },
+  projEdit(v) { projStepOpen = null; showSheet(() => projFormSheet(v)); },
+  projDel(v) {
+    const p = pFind(v); if (!p) return;
+    if (!confirm(`'${p.title}' 프로젝트를 삭제할까요? 기록과 단계도 함께 지워져요.`)) return;
+    S.projects = pAll().filter(x => x.id !== v); save(); closeSheet(); render(); toast('프로젝트를 삭제했어요');
+  },
+  projStatus(v, el) {
+    const p = pFind(el.dataset.p); if (!p) return;
+    pSetStatus(p, v); save(); refresh(); toast(`${P_STATUS[pStatus(p)]}으로 바꿨어요`);
+  },
+  projCycle(v) {
+    const p = pFind(v); if (!p) return;
+    const cur = pStatus(p), next = cur === 'todo' ? 'doing' : cur === 'doing' ? 'done' : 'todo';
+    pSetStatus(p, next); save(); refresh(); toast(P_STATUS[next]);
+  },
+  projQuickMode(v) { projQuickAdd = v !== 'set'; repaintPanel(); },
+  projStepToggle(v, el) {
+    const p = pFind(el.dataset.p); if (!p) return;
+    const s = pSteps(p).find(x => x.id === v); if (!s) return;
+    s.done = !s.done;
+    if (s.done) projStepOpen = s.id;
+    else {
+      if (projStepOpen === s.id) projStepOpen = null;
+      if (s.logId) { p.logs = pLogs(p).filter(l => l.id !== s.logId); s.logId = null; }
+    }
+    save(); refresh();
+    if (s.done) setTimeout(() => { const i = document.getElementById('pstepMemoInput'); if (i && i.focus) i.focus(); }, 40);
+  },
+  projStepOpen(v) {
+    projStepOpen = projStepOpen === v ? null : v; repaintPanel();
+    if (projStepOpen) setTimeout(() => { const i = document.getElementById('pstepMemoInput'); if (i && i.focus) i.focus(); }, 40);
+  },
+  projStepDel(v, el) {
+    const p = pFind(el.dataset.p); if (!p) return;
+    const s = pSteps(p).find(x => x.id === v); if (!s) return;
+    if (s.logId) p.logs = pLogs(p).filter(l => l.id !== s.logId);
+    p.steps = pSteps(p).filter(x => x.id !== v);
+    if (projStepOpen === v) projStepOpen = null;
+    save(); refresh();
+  },
+  projLogDel(v, el) {
+    const p = pFind(el.dataset.p); if (!p) return;
+    p.logs = pLogs(p).filter(l => l.id !== v); save(); refresh();
   },
   /* 애플 캘린더(Supabase) */
   async sbSync() {
@@ -1884,6 +2223,77 @@ document.addEventListener('submit', e => {
     if (old) { old.name = name; old.tone = tone; } else S.todoCats.push({id:uid(), name, tone});
     save(); closeSheet(); render(); toast(old ? '카테고리를 수정했어요' : '카테고리를 추가했어요'); return;
   }
+  if (f.dataset.f === 'projSave') {
+    const id = f.dataset.id || '';
+    const old = id ? pFind(id) : null;
+    const titleTxt = String(v.title || '').trim();
+    if (!titleTxt) { toast('프로젝트 이름을 입력해 주세요'); return; }
+    const mode = P_MODES.some(([k]) => k === v.mode) ? v.mode : 'check';
+    const status = P_STATUS_KEYS.includes(v.status) ? v.status : 'todo';
+    let startK = pIsDate(v.start) ? v.start : '', endK = pIsDate(v.end) ? v.end : '';
+    if (startK && endK && startK > endK) [startK, endK] = [endK, startK];
+    const emoji = lastEmojiOf(v.emoji) || guessProjectEmoji(titleTxt, old ? pAll().indexOf(old) : pAll().length);
+    let metric = old ? {...pMetric(old)} : {startVal: null, current: 0, target: 0, unit: ''};
+    if (mode === 'metric') {
+      const tgt = pParseNum(v.target);
+      if (tgt == null) { toast('목표값을 입력해 주세요'); return; }
+      const sv = pParseNum(v.startVal), cur = pParseNum(v.current);
+      metric = { startVal: sv, target: tgt, current: cur != null ? cur : (sv != null ? sv : 0), unit: String(v.unit || '').trim().slice(0, 10) };
+    }
+    const note = String(v.note || '').trim();
+    if (old) {
+      Object.assign(old, { title: titleTxt, emoji, start: startK, end: endK, mode, note, metric });
+      pSetStatus(old, status);
+      save(); closeSheet(); render(); toast('프로젝트를 저장했어요'); return;
+    }
+    const np = { id: uid(), title: titleTxt, emoji, status: 'todo', start: startK, end: endK, mode, steps: [], metric, note, logs: [], createdAt: Date.now(), completedAt: null };
+    pSetStatus(np, status);
+    pAll().push(np);
+    save(); closeSheet(); render(); toast('새 프로젝트를 추가했어요'); return;
+  }
+  if (f.dataset.f === 'projQuick') {
+    const p = pFind(f.dataset.p); if (!p) return;
+    const val = pParseNum(v.val);
+    if (val == null) { toast('값을 입력해 주세요'); return; }
+    const memo = String(v.memo || '').trim(), add = f.dataset.k === 'add';
+    const m = pMetric(p); m.unit = m.unit || '';
+    m.current = pRound(add ? (+m.current || 0) + val : val);
+    p.metric = m; p.logs ||= [];
+    const txt = `${add ? (val > 0 ? '+' : '') : ''}${pNumFmt(val)}${m.unit || ''}`;
+    p.logs.unshift({ id: uid(), date: pTodayK(), text: memo ? `${txt} · ${memo}` : txt });
+    save(); refresh(); toast('기록했어요'); return;
+  }
+  if (f.dataset.f === 'projLog') {
+    const p = pFind(f.dataset.p); if (!p) return;
+    const text = String(v.text || '').trim(); if (!text) return;
+    const dk = pIsDate(v.date) ? v.date : pTodayK();
+    p.logs ||= [];
+    p.logs.unshift({ id: uid(), date: dk, text });
+    save(); refresh(); toast('기록했어요'); return;
+  }
+  if (f.dataset.f === 'projStepAdd') {
+    const p = pFind(f.dataset.p); if (!p) return;
+    const text = String(v.text || '').trim(); if (!text) return;
+    p.steps = pSteps(p); p.steps.push({ id: uid(), text, done: false, memo: '', logId: null });
+    save(); refresh();
+    const inp = document.getElementById('pstepAddInput'); if (inp && inp.focus) inp.focus();
+    return;
+  }
+  if (f.dataset.f === 'projStepEdit') {
+    const p = pFind(f.dataset.p); if (!p) return;
+    const s = pSteps(p).find(x => x.id === f.dataset.v); if (!s) return;
+    const text = String(v.text || '').trim(); if (text) s.text = text;
+    s.memo = String(v.memo || '').trim();
+    // 완료한 단계에 메모가 있으면 타임라인에도 한 줄 남긴다(메모를 고치면 그 줄도 함께 바뀜)
+    const logs = pLogs(p);
+    if (s.done && s.memo) {
+      const line = `✓ ${s.text} · ${s.memo}`;
+      const ex = s.logId ? logs.find(l => l.id === s.logId) : null;
+      if (ex) ex.text = line;
+      else { const lid = uid(); p.logs = logs; p.logs.unshift({ id: lid, date: pTodayK(), text: line }); s.logId = lid; }
+    } else if (s.logId) { p.logs = logs.filter(l => l.id !== s.logId); s.logId = null; }
+    save(); projStepOpen = null; refresh(); toast('저장했어요'); return;
+  }
   if (f.dataset.f === 'sbSave') { sbCollect(f); refresh(); toast('저장했어요'); return; }
   save(); refresh();
 });
@@ -1938,6 +2348,10 @@ addEventListener('resize', () => curList().forEach(place));
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
+  if (el && el.name === 'pmode') {
+    const form = el.closest && el.closest('form');
+    if (form) form.querySelectorAll('[data-for-mode]').forEach(n => { n.hidden = n.dataset.forMode !== el.value; });
+  }
 });
 document.addEventListener('focusin', e => {
   const el = e.target;

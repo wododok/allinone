@@ -782,3 +782,165 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 /* v17: 설정 라벨 폭 보정 + 배경 사진 위 상단바 가독성 */
 .bgsld label{width:6.6em}
 body.hasbg #app > header{background:rgba(248,247,243,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid rgba(230,226,217,.5)}
+
+/* ===== v23: 홈 가로 스와이프 행(to do·habit·project) + 프로젝트 페이지 ===== */
+.hswipe{--hpad:var(--pad);--hgap:22px;display:flex;gap:var(--hgap);padding:0 var(--hpad);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding:0 var(--hpad);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.hswipe::-webkit-scrollbar{display:none}
+.hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);min-width:0;padding-inline:0;scroll-snap-align:start}
+.hswipe .head h2{font-size:1.15rem}
+.hdots{display:flex;justify-content:center;gap:4px;padding:4px 0 0}
+.hdots button{width:20px;height:22px;padding:0;display:flex;align-items:center;justify-content:center;flex:none}
+.hdots button::before{content:'';width:5px;height:5px;border-radius:99px;background:#d6d1c6;transition:width .2s ease,background .2s ease}
+.hdots button.on::before{width:15px;background:var(--ink)}
+/* 홈 프로젝트 미니 카드 */
+.pmini{display:flex;align-items:center;gap:7px;min-height:38px;padding:4px 0;width:100%;text-align:left}
+.pmini .grow{flex:1;min-width:0;display:block}
+.pmini-l1{display:flex;align-items:center;gap:5px;min-width:0}
+.pmini-l1 b{flex:1;min-width:0;font-size:.84rem;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pmini .pdday{font-size:.52rem;padding:1px 5px}
+.pminibar{display:block;margin-top:6px;height:3px}
+.pmini-note{display:block;font-size:.62rem;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pempty-row{font-size:.74rem;color:var(--faint);padding:8px 0;line-height:1.5}
+.pminadd{display:block;width:100%;text-align:left;font-size:.72rem;color:var(--sub);min-height:30px;padding:2px 0;font-weight:600}
+/* D-day 배지 */
+.pdday{flex:none;font-size:.58rem;font-weight:800;letter-spacing:.01em;border-radius:99px;padding:2px 7px;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;background:#EFECE4;color:var(--ink)}
+.pdday.d-day{background:var(--ink);color:#fff}
+.pdday.d-over{background:transparent;border:1px solid var(--line);color:var(--faint)}
+/* 프로젝트 페이지 */
+.topbar .tb small b{color:var(--ink);font-weight:800}
+.topbar .tb .padd{margin-left:6px;width:30px;height:28px;font-size:1.15rem;line-height:1;color:var(--ink);flex:none;padding:0}
+.pbody{--ppad:var(--pad)}
+.pbar{padding:10px var(--ppad) 2px}
+.pchips{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
+.pchips::-webkit-scrollbar{display:none}
+.pchip{flex:none;font-size:.68rem;font-weight:600;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:4px 12px;white-space:nowrap;line-height:1.35}
+.pchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.plist{padding:8px var(--ppad) 0}
+.pcard{position:relative;border:1px solid var(--line);background:#FCFBF8;border-radius:16px;padding:12px 13px 11px;margin-bottom:9px}
+.pcard.pdone{opacity:.62}
+.pcard.pdone .pcemo{filter:grayscale(.6)}
+.pcopen{position:absolute;inset:0;width:100%;height:100%;border-radius:16px}
+.pcin{position:relative;pointer-events:none}
+.pctop{display:flex;align-items:center;gap:8px;min-width:0}
+.pcemo{width:34px;height:34px;border-radius:11px;background:#EFECE4;display:flex;align-items:center;justify-content:center;font-size:1.2rem;flex:none;line-height:1}
+.pctitle{flex:1;min-width:0;font-size:.92rem;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pctick{font-style:normal;color:var(--sub);margin-right:4px}
+.ppill{pointer-events:auto;flex:none;font-size:.6rem;font-weight:800;border-radius:99px;padding:3px 8px;line-height:1.3;border:1px solid var(--line);color:var(--sub);background:transparent;white-space:nowrap;min-height:0}
+.ppill.doing{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ppill.done{background:#EFECE4;color:var(--sub);border-color:#EFECE4}
+.pcbot{display:flex;align-items:center;gap:8px;margin-top:9px}
+.pcbot.only{justify-content:flex-start}
+.pcbar{flex:1;min-width:0;height:4px}
+.pcread{flex:none;font-size:.66rem;color:var(--sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pcbot.only .pcread{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.pdone-div{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;margin:6px 0 8px;border-top:1px solid var(--line);padding-top:10px;font-size:.68rem;color:var(--sub);font-weight:700}
+.pdone-div i{font-style:normal;font-weight:600;color:var(--faint);font-size:.64rem}
+.paddbig{display:block;width:calc(100% - var(--ppad)*2);margin:6px var(--ppad) 18px;min-height:44px;border:1px dashed var(--faint);border-radius:14px;color:var(--sub);font-size:.78rem;font-weight:600}
+.pempty{padding:46px 0 26px;text-align:center;color:var(--sub);font-size:.8rem;line-height:1.9}
+.pempty.sm{padding:22px 0;color:var(--faint);font-size:.72rem}
+/* 프로젝트 상세 시트 */
+.phead{display:flex;align-items:center;gap:10px;padding:12px var(--pad) 6px}
+.phead .pemo{width:40px;height:40px;border-radius:12px;background:#EFECE4;display:flex;align-items:center;justify-content:center;font-size:1.4rem;flex:none;line-height:1}
+.phead-t{flex:1;min-width:0}
+.phead-t b{display:block;font-size:.98rem;font-weight:800;letter-spacing:-.03em;line-height:1.3;overflow-wrap:anywhere}
+.phead-t small{display:block;font-size:.64rem;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phead > button{flex:none;color:var(--sub);font-size:.74rem;font-weight:600;padding:8px 0 8px 8px}
+.pseg3{display:flex;gap:6px;padding:6px var(--pad) 0}
+.pseg3 button{flex:1;min-height:32px;border:1px solid var(--line);border-radius:99px;font-size:.72rem;font-weight:700;color:var(--sub)}
+.pseg3 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pprog{padding:14px var(--pad) 0}
+.pprog-t{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.pprog-t b{font-size:1.75rem;font-weight:900;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
+.pprog-t b span{font-size:.8rem;font-weight:700;color:var(--sub);margin-left:3px;letter-spacing:-.02em}
+.pprog-t em{font-style:normal;font-size:.86rem;font-weight:800;font-variant-numeric:tabular-nums}
+.pprog-s{display:block;font-size:.66rem;color:var(--sub);margin-top:6px;font-variant-numeric:tabular-nums}
+.pprog .ppbar{margin-top:9px;height:5px}
+.psec-t{display:flex;align-items:baseline;gap:6px;padding:16px var(--pad) 4px;font-size:.72rem;font-weight:800}
+.psec-t small{font-size:.62rem;color:var(--faint);font-weight:600;font-variant-numeric:tabular-nums}
+.psteps{padding:0 var(--pad)}
+.pstep{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-height:40px;border-bottom:1px solid var(--line);padding:4px 0}
+.pscheck{width:20px;height:20px;border:1.2px solid var(--ink);border-radius:7px;flex:none;font-size:10px;line-height:17px;text-align:center;color:transparent;padding:0}
+.pscheck.on{background:var(--ink);color:#fff}
+.pstext{flex:1;min-width:0;text-align:left;padding:6px 0;display:flex;flex-direction:column;gap:2px}
+.pstext span{font-size:.84rem;line-height:1.35;overflow-wrap:anywhere}
+.pstep.on .pstext span{color:var(--faint);text-decoration:line-through}
+.pstext small{font-size:.66rem;color:var(--sub);line-height:1.4;overflow-wrap:anywhere}
+.psdel{width:26px;height:28px;color:var(--faint);font-size:.9rem;flex:none;padding:0}
+.pstepedit{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 0 8px 29px}
+.pstepedit input{flex:1 1 100%;height:32px;border-bottom:1px solid var(--line);font-size:.78rem;min-width:0}
+.pstepedit input#pstepMemoInput{flex:1;border-bottom-color:var(--ink)}
+.pgo{flex:none;height:30px;padding:0 12px;border-radius:99px;background:var(--ink);color:#fff;font-size:.68rem;font-weight:700}
+.paddstep{display:flex;align-items:center;gap:8px;padding:8px var(--pad) 0}
+.paddstep input{flex:1;min-width:0;height:34px;border-bottom:1px solid var(--line);font-size:.8rem}
+.paddstep button{flex:none;font-size:.7rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:5px 11px}
+.pquickwrap{padding:0 var(--pad)}
+.pseg{display:inline-flex;border:1px solid var(--line);border-radius:99px;padding:2px;gap:2px}
+.pseg button{font-size:.66rem;padding:4px 10px;border-radius:99px;color:var(--sub);font-weight:700;line-height:1.3}
+.pseg button.on{background:var(--ink);color:#fff}
+.pquick{display:flex;align-items:center;gap:6px;padding:8px var(--pad) 0}
+.pquickwrap .pquick{padding-inline:0}
+.pquick input{flex:1 1 100%;min-width:0;height:34px;border-bottom:1px solid var(--line);font-size:.8rem}
+.pmetricquick input[name=val]{flex:0 0 74px;text-align:center}
+.pmetricquick input[name=memo]{flex:1 1 80px}
+.plog input[type=date]{flex:0 0 112px;height:32px;border-bottom:1px solid var(--line);font-size:.72rem;color:var(--sub);padding:0}
+.plog input[name=text]{flex:1 1 90px}
+.plogs{padding:0 var(--pad)}
+.plogrow{display:flex;align-items:flex-start;gap:8px;min-height:34px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.76rem}
+.plogrow:last-child{border-bottom:0}
+.plogrow b{flex:none;font-size:.66rem;font-weight:800;color:var(--sub);font-variant-numeric:tabular-nums;padding-top:1px}
+.plogrow b::after{content:'·';margin-left:6px;color:var(--faint);font-weight:400}
+.plogrow span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.plogdel{flex:none;width:22px;height:24px;color:var(--faint);font-size:.88rem;padding:0;line-height:1}
+.ptempty{padding:8px 0 6px;font-size:.74rem;color:var(--faint);line-height:1.6}
+.ptempty.sm{padding:4px 0 8px;font-size:.7rem}
+.pnote{margin:10px var(--pad) 0;padding:9px 11px;background:#EFECE4;border-radius:10px;font-size:.76rem;color:var(--sub);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.pfoot{display:flex;gap:8px;padding:18px var(--pad) 6px}
+.pfoot button{flex:1;min-height:42px;border-radius:12px;border:1px solid var(--line);font-size:.76rem;font-weight:700;color:var(--sub)}
+.pfoot .pedit{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pfoot .pdel{flex:0 0 84px;color:#a25a5a}
+/* 프로젝트 추가·수정 모달 */
+.pform .hfd{flex:1 1 90px;height:32px;border-bottom:1px solid var(--line);font-size:.78rem;min-width:0}
+.pform .hft{width:62px}
+.pseg-r{display:flex;gap:4px;flex-wrap:wrap}
+.pseg-r input{display:none}
+.pseg-r label span{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;font-size:.68rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px}
+.pseg-r input:checked + span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.pmodebox{display:flex;flex-direction:column;gap:8px}
+.pmodebox[hidden]{display:none!important}
+.ptip{font-size:.64rem;color:var(--faint);line-height:1.6}
+.pform .pdel{display:block;width:100%;min-height:38px;text-align:center;font-size:.74rem;color:#a25a5a;font-weight:600;padding:6px 0;border:0;border-radius:0}
+/* 배경 사진(종이 카드)·뉴모피즘에서도 기존 두 칸 행과 같은 카드/입체 질감 유지 */
+body.hasbg[data-bg="card"] #view > .hswipe{-webkit-backdrop-filter:blur(var(--card-blur,8px));backdrop-filter:blur(var(--card-blur,8px));background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);border-radius:18px;box-shadow:0 6px 20px rgba(30,30,30,.05)}
+body.hasbg[data-bg="card"] #view > .hswipe,
+body[data-theme="neu"] #view > .hswipe{--hpad:12px;--hgap:16px;margin:10px 12px;padding:12px var(--hpad)}
+body[data-theme="neu"] #view > .hswipe{background:var(--paper);border:1px solid rgba(255,255,255,.55);border-radius:18px;box-shadow:var(--neu-up)}
+body.hasbg[data-theme="neu"] #view > .hswipe{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
+body.hasbg #view > .hdots,body[data-theme="neu"] #view > .hdots{padding-top:6px}
+body.hasbg[data-bg="card"] #view > .pbody,
+body[data-theme="neu"] #view > .pbody{--ppad:14px;margin:10px 12px;padding:4px 0 6px;border-radius:18px}
+body.hasbg[data-bg="card"] #view > .pbody{-webkit-backdrop-filter:blur(var(--card-blur,8px));backdrop-filter:blur(var(--card-blur,8px));background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
+body[data-theme="neu"] #view > .pbody{background:var(--paper);border:1px solid rgba(255,255,255,.55);box-shadow:var(--neu-up)}
+body.hasbg[data-theme="neu"] #view > .pbody{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
+body[data-theme="neu"] .pcard,
+body[data-theme="neu"] .pnote{background:var(--paper);border:1px solid rgba(255,255,255,.55);box-shadow:var(--neu-up-sm)}
+body[data-theme="neu"] .pcemo,
+body[data-theme="neu"] .phead .pemo{box-shadow:var(--neu-in-sm)}
+body[data-theme="neu"] .pchip,
+body[data-theme="neu"] .pseg3 button,
+body[data-theme="neu"] .pseg button,
+body[data-theme="neu"] .pseg-r label span,
+body[data-theme="neu"] .pdday,
+body[data-theme="neu"] .paddbig{box-shadow:var(--neu-up-sm);border-color:transparent;background:var(--paper)}
+body[data-theme="neu"] .pchip.on,
+body[data-theme="neu"] .pseg3 button.on,
+body[data-theme="neu"] .pseg button.on,
+body[data-theme="neu"] .pseg-r input:checked + span,
+body[data-theme="neu"] .ppill.doing,
+body[data-theme="neu"] .pdday.d-day{box-shadow:var(--neu-in-sm);background:var(--ink);color:#fff;border-color:var(--ink)}
+body[data-theme="neu"] .pform .hfd,
+body[data-theme="neu"] .pstepedit input,
+body[data-theme="neu"] .paddstep input,
+body[data-theme="neu"] .pquick input{background:var(--paper);border-radius:10px;box-shadow:var(--neu-in-sm);border-bottom-color:transparent;padding:0 9px}
+body.hasbg[data-theme="neu"] .pcard,
+body.hasbg[data-theme="neu"] .pnote{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:none}
+body.hasbg[data-theme="neu"] :is(.pcard,.pnote,.pcemo,.phead .pemo,.pchip,.pseg3 button,.pseg button,.pseg-r label span,.pdday,.paddbig,.pchip.on,.pseg3 button.on,.pseg button.on,.ppill,.pform .hfd,.pstepedit input,.paddstep input,.pquick input){box-shadow:none !important}
