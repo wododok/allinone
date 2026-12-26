@@ -16,6 +16,7 @@ const DB = (() => {
   };
   return {
     get: k => run('readonly', s => s.get(k)),
+    keys: () => run('readonly', s => s.getAllKeys()),
     set: (k, v) => run('readwrite', s => s.put(v, k)),
     del: k => run('readwrite', s => s.delete(k))
   };

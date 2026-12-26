@@ -824,7 +824,7 @@ function render() {
 
 /* ---------- 시트 ---------- */
 let sheet = null;
-function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; }
+function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); }
 function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; }
 function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
 
@@ -846,7 +846,28 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
     <div class="bgsld"><label for="bgAlphaR">${bgModeOf() === 'card' ? '카드 불투명도' : '톤 불투명도'}</label><input id="bgAlphaR" type="range" min="30" max="95" step="1" value="${bgAlphaOf()}" data-i="bgAlpha" aria-label="불투명도"><span id="bgAlphaPct">${bgAlphaOf()}%</span></div>
   </div>
   ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>
+  <p class="usage" id="usageNote">저장 용량 확인 중…</p>
   ${title('애플 캘린더 자동 동기화', '<span class="badge">Supabase</span>')}${appleSettings()}`;
+const fmtSize = n => n < 1024 ? `${Math.round(n)} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+/* 저장 용량 추정: 사진은 img:<id> 레코드, 배경·글꼴은 별도 레코드, 글·기록은 state 레코드 */
+async function storedBytes() {
+  try {
+    if (typeof DB.keys === 'function') {
+      let total = JSON.stringify(S).length * 2;
+      for (const k of await DB.keys()) {
+        if (k === 'state') continue;
+        const v = await DB.get(k);
+        total += v && typeof v.size === 'number' ? v.size : typeof v === 'string' ? v.length * 2 : 0;
+      }
+      return total;
+    }
+  } catch {}
+  try { const e = await navigator.storage?.estimate?.(); return e && typeof e.usage === 'number' ? e.usage : null; } catch { return null; }
+}
+async function fillUsage() {
+  const n = await storedBytes(), el = document.getElementById('usageNote');
+  if (el) el.textContent = n == null ? '' : `지금 저장된 용량: 약 ${fmtSize(n)} · 사진은 자동으로 줄여서 저장돼요`;
+}
 
 /* ---------- 글꼴 ---------- */
 let face = null;
@@ -911,6 +932,65 @@ async function shrink(file, max, type) {
     let out = await toBlob(c, type);
     if (out.type !== type && type === 'image/webp') out = await toBlob(c, 'image/png'); // 아이폰 Safari는 WebP 저장이 안 될 수 있음
     return {blob:out, width:c.width};
+  } catch { return null; }
+  finally { URL.revokeObjectURL(src); }
+}
+
+/* ---------- 이미지 최적화: GIF 는 원본 그대로(움직임 유지), 사진·스티커는 자동 리사이징 ---------- */
+const GIF_WARN = 5 * 1024 * 1024, GIF_LIMIT = 10 * 1024 * 1024; // 5MB 넘으면 권장 안내만, 10MB 넘으면 막음
+const STICKER_MAX = 640, PHOTO_MAX = 1080;                      // 긴 변 기준 px (투명 스티커 / 일반 사진)
+const STICKER_Q = .82, PHOTO_Q = .78;                           // WebP·JPEG 품질
+const gifHeader = b => String.fromCharCode(b[0], b[1], b[2], b[3], b[4], b[5]);
+const isGifBytes = b => b.length >= 6 && (gifHeader(b) === 'GIF87a' || gifHeader(b) === 'GIF89a');
+/* 확장자·MIME 이 없거나 틀려도 파일 앞 6바이트로 GIF 를 알아본다 */
+async function isGifFile(file) {
+  if (!file) return false;
+  if (file.type === 'image/gif') return true;
+  try { return isGifBytes(new Uint8Array(await file.slice(0, 6).arrayBuffer())); } catch { return false; }
+}
+function gifDims(buf) {
+  const b = new Uint8Array(buf);
+  if (b.length < 10) return null;
+  const width = b[6] | (b[7] << 8), height = b[8] | (b[9] << 8);
+  return width && height ? {width, height} : null;
+}
+async function gifSize(file) {
+  try { const d = gifDims(await file.slice(0, 10).arrayBuffer()); if (d) return d; } catch {}
+  const src = URL.createObjectURL(file);
+  try { const img = new Image(); img.src = src; await img.decode(); return {width: img.naturalWidth || img.width || 300}; }
+  catch { return {width: 300}; }
+  finally { URL.revokeObjectURL(src); }
+}
+function canvasHasAlpha(ctx, w, h) {
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true;
+  } catch {}
+  return false;
+}
+/* 투명한 그림(스티커·PNG)은 긴 변 640px·투명 유지(WebP, 안 되면 PNG),
+   일반 사진은 긴 변 1080px·WebP(안 되면 JPEG). 작은 이미지는 키우지 않고,
+   다시 저장한 쪽이 원본보다 크면 원본을 그대로 쓴다. */
+async function optimizeImage(file) {
+  const src = URL.createObjectURL(file), img = new Image(); img.src = src;
+  try {
+    await img.decode();
+    const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+    if (!w0 || !h0) return null;
+    // 투명 여부를 작은 미리보기 캔버스에서 먼저 확인
+    const probe = document.createElement('canvas'), pr = Math.min(1, 160 / Math.max(w0, h0));
+    probe.width = Math.max(1, Math.round(w0 * pr)); probe.height = Math.max(1, Math.round(h0 * pr));
+    const pctx = probe.getContext('2d'); pctx.drawImage(img, 0, 0, probe.width, probe.height);
+    const transparent = canvasHasAlpha(pctx, probe.width, probe.height);
+    const max = transparent ? STICKER_MAX : PHOTO_MAX, q = transparent ? STICKER_Q : PHOTO_Q;
+    const r = Math.min(1, max / Math.max(w0, h0)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w0 * r)); c.height = Math.max(1, Math.round(h0 * r));
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+    let out = await toBlob(c, 'image/webp', q);
+    if (!out || out.type !== 'image/webp') out = await toBlob(c, transparent ? 'image/png' : 'image/jpeg', q); // 아이폰 Safari는 WebP 저장이 안 될 수 있음
+    if (!out) return null;
+    if (file.size && out.size >= file.size) return {blob:file, width:w0, height:h0, type:file.type, transparent, kept:true, after:file.size};
+    return {blob:out, width:c.width, height:c.height, type:out.type, transparent, kept:false, after:out.size};
   } catch { return null; }
   finally { URL.revokeObjectURL(src); }
 }
@@ -1064,19 +1144,30 @@ function place(s) {
   const W = $('#page').clientWidth;
   Object.assign(el.style, s.text != null ? {fontSize: s.w * W + 'px', color: INKS[s.ink || 0]} : {width: s.w * W + 'px'}, {left: s.x * W + 'px', top: s.y + 'px', transform: `translate(-50%,-50%) rotate(${s.r}rad)`});
 }
-const toBlob = (c, type) => new Promise(ok => c.toBlob(ok, type, .85));
-async function addSticker(file) {
-  const img = await shrink(file, 700, 'image/webp');
-  if (!img) return alert('이미지를 읽지 못했어요.');
+const toBlob = (c, type, q = .85) => new Promise(ok => c.toBlob(ok, type, q));
+async function placeSticker(blob, width) {
   const id = uid(), m = $('#main'), W = $('#page').clientWidth;
-  await DB.set('img:' + id, img.blob);
-  curListW().push({id, x:.5, y:m.scrollTop + m.clientHeight / 2, w:Math.min(.4, img.width / W), r:0});
+  await DB.set('img:' + id, blob);
+  curListW().push({id, x:.5, y:m.scrollTop + m.clientHeight / 2, w:Math.min(.4, width / W), r:0});
   sel = id; save(); decoBar(); drawStickers();
+}
+async function addSticker(file) {
+  if (!file) return;
+  if (await isGifFile(file)) { // GIF 는 canvas 를 거치지 않고 원본을 그대로 저장 → 프레임이 살아 움직인다
+    const size = file.size || 0;
+    if (size > GIF_LIMIT) return toast('10MB가 넘는 GIF는 붙일 수 없어요. 조금 줄여서 다시 넣어 주세요');
+    if (size > GIF_WARN) toast('5MB 이하 GIF를 권장해요');
+    const g = await gifSize(file);
+    return placeSticker(file.type === 'image/gif' ? file : new Blob([file], {type:'image/gif'}), g.width);
+  }
+  const img = await optimizeImage(file);
+  if (!img) return alert('이미지를 읽지 못했어요.');
+  await placeSticker(img.blob, img.width);
 }
 async function paste() {
   try {
     for (const item of await navigator.clipboard.read()) {
-      const type = item.types.find(t => t.startsWith('image/'));
+      const type = item.types.includes('image/gif') ? 'image/gif' : item.types.find(t => t.startsWith('image/'));
       if (type) return addSticker(await item.getType(type));
     }
     alert('복사한 이미지가 없어요.');

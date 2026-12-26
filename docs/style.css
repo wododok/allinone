@@ -626,6 +626,7 @@ body.hasbg[data-bg="card"] #view > .applebox{background:rgba(248,247,243,var(--c
 .bgmodes button{flex:1;min-height:34px;border:1px solid var(--line);border-radius:10px;font-size:.72rem;font-weight:700;color:var(--sub);background:#FCFBF8;padding:0 4px}
 .bgmodes button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .bghint{font-size:.62rem;color:var(--sub);line-height:1.55}
+.usage{margin:6px 2px 0;font-size:.6rem;color:var(--faint);line-height:1.5;text-align:right}
 .bgsld{display:flex;align-items:center;gap:10px}
 .bgsld label{flex:none;width:5.4em;font-size:.66rem;color:var(--sub);font-weight:700}
 .bgsld input[type=range]{flex:1;min-width:0}
