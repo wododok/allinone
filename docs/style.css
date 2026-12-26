@@ -51,8 +51,10 @@ main::-webkit-scrollbar{display:none}
 /* 공휴일: 날짜 옆 작은 빨간 글씨 */
 .hday{color:#c84b4b;font-size:.7rem;font-weight:600;line-height:1.15;letter-spacing:-.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .day .hday{flex:0 1 auto;margin-top:1px}
-.compact .day .hday{font-size:.66rem}
-.full .day .hday{font-size:.74rem}
+.day.has-hol{padding-left:4px;gap:2px}
+.day.has-hol .hday{letter-spacing:-.04em}
+.compact .day .hday,.compact .day.has-hol .hday{font-size:.66rem}
+.full .day .hday,.full .day.has-hol .hday{font-size:.72rem}
 .title .hday,.topbar .tb small .hday{margin-left:5px;font-size:.68rem}
 .more{font-size:.55rem;color:var(--sub);padding-left:7px;line-height:10px}
 .compact .day{height:72px}

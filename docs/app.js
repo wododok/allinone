@@ -76,7 +76,7 @@ function calendar(start, weeks, month, max = 3) {
     const days = Array.from({length:7}, (_, i) => add(start, w * 7 + i)), keys = days.map(key);
     h += '<div class="week"><div class="days">' + days.map((d, i) => {
       const k = keys[i], has = S.diary[k] || (S.todos[k] || []).length, hol = holidayOn(k)[0];
-      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${hol ? `<span class="hday">${esc(hol.title)}</span>` : ''}${has ? '<i class="dot"></i>' : ''}</button>`;
+      return `<button class="day${k === key(new Date()) ? ' today' : ''}${month != null && d.getMonth() !== month ? ' out' : ''}${hol ? ' has-hol' : ''}" data-a="day" data-v="${k}" aria-label="${long(d)}"><b>${pad(d.getDate())}</b>${hol ? `<span class="hday">${esc(hol.title)}</span>` : ''}${has ? '<i class="dot"></i>' : ''}</button>`;
     }).join('') + '</div>';
     // 주간 이벤트 레인: 여러 날 일정·당일 일정 모두 위에서부터 차례로 쌓고, 넘치면 +N
     const segs = calSegs(keys), lanes = [], hidden = Array(7).fill(0);
@@ -107,6 +107,15 @@ const EMOJI_FALLBACK = ['🌿','💧','🏃','📖','🧘','☕','✍️','🌙'
 /* 이모지 직접 입력값에서 마지막 이모지 하나만 뽑는다(ZWJ·피부색·기본 이모지·키캡 포함) */
 const EMOJI_PICK = /(?:[\u{1F1E6}-\u{1F1FF}]{2}|[0-9#*]\u{FE0F}?\u{20E3}|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}][\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]?(?:\u{200D}[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}][\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]?)*)/gu;
 function hasEmoji(str) { const m = String(str ?? '').match(EMOJI_PICK); return !!(m && m.length); }
+/* 서로게이트 반쪽만 들어온 조합 중 상태인지(이때는 바로 잘라내지 않고 다음 입력을 기다림) */
+function hasLoneSurrogate(s) {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xD800 && c <= 0xDBFF) { const n = s.charCodeAt(i + 1); if (!(n >= 0xDC00 && n <= 0xDFFF)) return true; i++; }
+    else if (c >= 0xDC00 && c <= 0xDFFF) return true;
+  }
+  return false;
+}
 function lastEmojiOf(str) {
   const s = String(str ?? '').trim();
   if (!s) return '';
@@ -1738,7 +1747,7 @@ document.addEventListener('input', e => {
   const el = e.target, type = el.dataset.i;
   if (el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) {
     const raw = el.value;
-    if (hasEmoji(raw)) { const pick = lastEmojiOf(raw); if (pick && pick !== raw) el.value = pick; }
+    if (!hasLoneSurrogate(raw) && hasEmoji(raw)) { const pick = lastEmojiOf(raw); if (pick && pick !== raw) el.value = pick; }
     return;
   }
   if (el.id === 'mAmt') { const n = el.value.replace(/[^0-9]/g, '').slice(0, 12); el.value = n ? Number(n).toLocaleString('ko-KR') : ''; if (mDraft) mDraft.amount = n ? Number(n) : 0; return; }
