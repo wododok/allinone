@@ -221,27 +221,32 @@ function habitCard(h, y, m, wv, anchor) {
 }
 
 /* ---------- 투두(투두메이트 스타일) 헬퍼 ---------- */
-function tWeekStrip() {
-  const ws = weekStart(cursor), tk = key(new Date()), sel = key(cursor);
-  let out = '';
-  for (let i = 0; i < 7; i++) {
-    const d = add(ws, i), k = key(d), list = S.todos[k] || [], done = list.filter(t => t.done).length, rem = list.length - done;
-    out += `<button class="tday${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}"><span class="tw">${DOW[d.getDay()]}</span><b>${d.getDate()}</b>${list.length ? (rem ? `<i class="tleft">${rem}</i>` : '<i class="tdone">✓</i>') : '<i class="tnone"></i>'}</button>`;
+// 주간 스트립과 월간 캘린더는 하나의 그리드다. 접으면 선택한 날짜가 속한 주(월~일) 한 줄만 남고,
+// 펼치면 같은 줄이 제자리에서 그 달 전체(4~6주)로 자란다. (tcw 행을 0fr↔1fr로 전환)
+const TCAL_DOW = ['월','화','수','목','금','토','일'];
+const tCalRowsTpl = (weeks, selRow, open) => Array.from({length: weeks}, (_, w) => (open || w === selRow) ? '1fr' : '0fr').join(' ');
+function tCalendar() {
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  const first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
+  const start = weekStart(first), weeks = Math.ceil(((first.getDay() + 6) % 7 + last.getDate()) / 7);
+  const tk = key(new Date()), sel = key(cursor), sws = key(weekStart(cursor));
+  let selRow = 0;
+  for (let w = 0; w < weeks; w++) if (key(add(start, w * 7)) === sws) selRow = w;
+  let rows = '';
+  for (let w = 0; w < weeks; w++) {
+    let cells = '';
+    for (let i = 0; i < 7; i++) {
+      const d = add(start, w * 7 + i), k = key(d), inM = d.getMonth() === m;
+      const list = S.todos[k] || [], rem = list.filter(t => !t.done).length;
+      cells += `<button class="tcday${inM ? '' : ' out'}${k === sel ? ' sel' : ''}${inM && k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}" aria-label="${long(d)}"><b>${d.getDate()}${list.length ? `<i class="${rem ? 'tleft' : 'tdone'}" aria-hidden="true">${rem || '✓'}</i>` : ''}</b></button>`;
+    }
+    const fold = !todoCalOpen && w !== selRow;
+    rows += `<div class="tcw${w === selRow ? ' cur' : ''}"${fold ? ' style="opacity:0" inert aria-hidden="true"' : ''}><div class="tcdays">${cells}</div></div>`;
   }
-  return `<div class="tweek">${out}</div>`;
-}
-function tMonthCal() {
-  const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
-  const lead = (first.getDay() + 6) % 7, tk = key(new Date()), sel = key(cursor);
-  let out = `<span class="tmdwrow">${['월','화','수','목','금','토','일'].map(w => `<span class="tmdw">${w}</span>`).join('')}</span>`;
-  for (let i = 0; i < lead; i++) out += '<span class="tmc out"></span>';
-  for (let d = 1; d <= days; d++) {
-    const dt = new Date(y, m, d), k = key(dt), list = S.todos[k] || [], done = list.filter(t => t.done).length, rem = list.length - done;
-    out += `<button class="tmc${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}"><span>${d}</span>${list.length ? `<i class="${rem ? 'left' : 'done'}">${rem || '✓'}</i>` : ''}</button>`;
-  }
-  const trail = (7 - (lead + days) % 7) % 7;
-  for (let i = 0; i < trail; i++) out += '<span class="tmc out"></span>';
-  return `<div class="tmonthcal"><div class="tmcalhead"><button data-a="tMonth" data-v="-1" aria-label="이전 달">‹</button><b>${y}년 ${m + 1}월</b><button data-a="tMonth" data-v="1" aria-label="다음 달">›</button></div><div class="tmgrid">${out}</div></div>`;
+  return `<div class="tcal${todoCalOpen ? ' open' : ''}">
+    <div class="tcdow">${TCAL_DOW.map(w => `<span>${w}</span>`).join('')}</div>
+    <div class="tcweeks" data-rows="${weeks}" data-sel="${selRow}" style="grid-template-rows:${tCalRowsTpl(weeks, selRow, todoCalOpen)}">${rows}</div>
+  </div>`;
 }
 const catOf = t => (t.cat && S.todoCats.some(c => c.id === t.cat)) ? t.cat : S.todoCats[0].id;
 function todoRow(t, k) {
@@ -397,10 +402,9 @@ const views = {
     const list = S.todos[k] || [], doneN = list.filter(t => t.done).length, pct = list.length ? Math.round(doneN / list.length * 100) : 0;
     return topbar('to do', `${m + 1}월 ${d.getDate()}일`, false, true)
       + `<section class="tstrip">
-          <div class="tbar"><b>${y}년 ${m + 1}월</b><div class="tbar-r"><button data-a="tWeek" data-v="-1" aria-label="이전 주">‹</button><button class="ttoday" data-a="tToday">오늘</button><button data-a="tWeek" data-v="1" aria-label="다음 주">›</button></div></div>
-          ${tWeekStrip()}
-          <button class="tcalbtn" data-a="tCal">${todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'}</button>
-          ${todoCalOpen ? tMonthCal() : ''}
+          <div class="tbar"><b>${y}년 ${m + 1}월</b><div class="tbar-r"><button data-a="tNav" data-v="-1" aria-label="${todoCalOpen ? '이전 달' : '이전 주'}">‹</button><button class="ttoday" data-a="tToday">오늘</button><button data-a="tNav" data-v="1" aria-label="${todoCalOpen ? '다음 달' : '다음 주'}">›</button></div></div>
+          ${tCalendar()}
+          <button class="tcalbtn" data-a="tCal" aria-expanded="${todoCalOpen}">${todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'}</button>
         </section>
         <section class="tprog">
           <div class="tprog-t"><b>${doneN} / ${list.length} 완료</b><span>${m + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})</span></div>
@@ -988,8 +992,27 @@ const actions = {
   tDate(v) { cursor = date(v); todoAddCat = null; render(); },
   tWeek(v) { cursor = add(cursor, 7 * +v); render(); },
   tMonth(v) { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + +v, 1); render(); },
+  tNav(v) { todoCalOpen ? actions.tMonth(v) : actions.tWeek(v); },
   tToday() { cursor = new Date(); render(); },
-  tCal() { todoCalOpen = !todoCalOpen; render(); },
+  // 펼침/접힘은 화면을 다시 그리지 않고 그리드 행만 바꿔 제자리에서 이어지게 한다.
+  tCal() {
+    todoCalOpen = !todoCalOpen;
+    const w = document.querySelector('.tcweeks');
+    if (!w || !w.children || !w.children.length) { render(); return; }
+    const rows = [...w.children], sel = +w.dataset.sel || 0;
+    w.style.gridTemplateRows = Array.from({length: rows.length}, (_, i) => (todoCalOpen || i === sel) ? '1fr' : '0fr').join(' ');
+    rows.forEach((row, i) => {
+      const fold = !todoCalOpen && i !== sel;
+      row.style.opacity = fold ? '0' : '1';
+      row.toggleAttribute('inert', fold);
+      if (fold) row.setAttribute('aria-hidden', 'true'); else row.removeAttribute('aria-hidden');
+    });
+    const cal = w.closest ? w.closest('.tcal') : null;
+    if (cal) cal.classList.toggle('open', todoCalOpen);
+    const btn = document.querySelector('.tcalbtn');
+    if (btn) { btn.textContent = todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'; btn.setAttribute('aria-expanded', String(todoCalOpen)); }
+    document.querySelectorAll('.tbar-r [data-a="tNav"]').forEach(b => b.setAttribute('aria-label', (+b.dataset.v < 0 ? '이전 ' : '다음 ') + (todoCalOpen ? '달' : '주')));
+  },
   tFilter(v) { todoFilter = v === 'left' ? 'left' : 'all'; render(); },
   tCatOpen(v) { todoAddCat = todoAddCat === v ? null : v; render(); if (todoAddCat) setTimeout(() => { const i = $('#taddInput'); if (i) i.focus(); }, 40); },
   tCatAdd() { showSheet(() => catFormSheet(null)); },
