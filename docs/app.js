@@ -180,7 +180,7 @@ function hCellWeek(h, d, tK, startK) {
 function hMonthGrid(h, y, m) {
   const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
   const lead = (first.getDay() + 6) % 7, tK = key(new Date()), startK = h.start || '';
-  let out = ['월','화','수','목','금','토','일'].map(w => `<span class="hdow">${w}</span>`).join('');
+  let out = `<span class="hdowrow">${['월','화','수','목','금','토','일'].map(w => `<span class="hdow">${w}</span>`).join('')}</span>`;
   for (let i = 0; i < lead; i++) out += '<span class="hcell blank"></span>';
   for (let d = 1; d <= days; d++) out += hCellMonth(h, new Date(y, m, d), tK, startK);
   const trail = (7 - (lead + days) % 7) % 7;
@@ -233,7 +233,7 @@ function tWeekStrip() {
 function tMonthCal() {
   const y = cursor.getFullYear(), m = cursor.getMonth(), first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
   const lead = (first.getDay() + 6) % 7, tk = key(new Date()), sel = key(cursor);
-  let out = ['월','화','수','목','금','토','일'].map(w => `<span class="tmdw">${w}</span>`).join('');
+  let out = `<span class="tmdwrow">${['월','화','수','목','금','토','일'].map(w => `<span class="tmdw">${w}</span>`).join('')}</span>`;
   for (let i = 0; i < lead; i++) out += '<span class="tmc out"></span>';
   for (let d = 1; d <= days; d++) {
     const dt = new Date(y, m, d), k = key(dt), list = S.todos[k] || [], done = list.filter(t => t.done).length, rem = list.length - done;
