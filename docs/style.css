@@ -760,3 +760,10 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 .themebox button{flex:1;min-height:36px;border:1px solid var(--line);border-radius:10px;font-size:.74rem;font-weight:700;color:var(--sub);background:#FCFBF8;padding:0 4px}
 .themebox button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .themetip{padding:6px var(--pad) 2px}
+/* 먼슬리(전체 화면) 달력: 행이 넓으니 일정 띠·글씨를 조금 더 크게 */
+.full .evlanes{top:29px;grid-auto-rows:20px;row-gap:3px}
+.full .ev{height:20px;line-height:20px;font-size:.68rem;padding:0 7px;border-radius:5px;margin:0 3px}
+.full .ev em{font-size:.58rem}
+.full .ev.arrow b{font-size:.68rem}
+.full .ev.arrow .ar-l,.full .ev.arrow .ar-r{font-size:.66rem}
+.full .evlanes .more{line-height:16px;font-size:.6rem}
