@@ -515,7 +515,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .mbudget-clear{display:block;width:100%;text-align:center;font-size:.68rem;color:var(--sub);padding:10px 0 4px}
 .msheet-plain{display:block;height:auto}
 .msheet-plain .mform{overflow:visible}
-.mpick-back{position:absolute;inset:0;background:rgba(0,0,0,.18);z-index:1}
+.mpick-back{position:absolute;inset:0;background:transparent;z-index:1}
 .mpick{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column;max-height:58dvh;background:#fff;border-top:1px solid var(--ink);padding-bottom:env(safe-area-inset-bottom)}
 .mpick-h{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:48px;background:var(--ink);color:#fff;flex:none}
 .mpick-h b{font-size:.9rem;font-weight:800;letter-spacing:.02em}
