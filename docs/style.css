@@ -157,9 +157,6 @@ body.deco .sticker.sel{outline:1px dashed var(--ink)}
 input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink);width:100%}
 
 /* ===== v3: 해빗·투두 개편 ===== */
-.topbar .tb .tdeco{margin-left:auto;font-size:.72rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:0 10px;height:26px;line-height:24px;flex:none}
-.topbar .tb .arrows + .tdeco{margin-left:6px}
-.topbar .tb .tdeco.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .mbar{height:4px;background:#eceae3;border-radius:99px;overflow:hidden}
 .mbar i{display:block;height:100%;background:var(--ink);border-radius:99px;transition:width .3s ease}
 .day .adot{width:4px;height:4px;border-radius:99px;border:1px solid var(--sub);margin-top:3px;flex:none}
@@ -602,10 +599,10 @@ body.hasbg[data-bg="card"] #view > .mbody{
   border-radius:18px;
   box-shadow:0 6px 20px rgba(30,30,30,.05);
 }
-body.hasbg[data-bg="card"] #view > .sec{margin:8px 12px;padding:12px 14px 8px}
+body.hasbg[data-bg="card"]:not(.home) #view > .sec{margin:8px 12px;padding:12px 14px 8px}
 body.hasbg[data-bg="card"] #view > .cols{margin:8px 12px;padding:12px 12px;gap:16px}
 body.hasbg[data-bg="card"] #view .cols > .sec{margin:0;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
-body.hasbg[data-bg="card"] #view > .blank{height:26px}
+body.hasbg[data-bg="card"]:not(.home) #view > .blank{height:26px}
 body.hasbg[data-bg="card"] #view > .stack{margin:8px 12px;padding:8px 12px 14px}
 body.hasbg[data-bg="card"] #view > .hstat{margin:8px 12px 0;padding:12px 14px 4px}
 body.hasbg[data-bg="card"] #view > .hstat .hstatbar{margin:10px 0 0}
@@ -668,10 +665,10 @@ body[data-theme="neu"] .applebox.insheet{
   border:1px solid rgba(255,255,255,.55);
   box-shadow:var(--neu-up-sm);
 }
-body[data-theme="neu"] #view > .sec{margin:10px 12px;padding:12px 14px 8px}
+body[data-theme="neu"]:not(.home) #view > .sec{margin:10px 12px;padding:12px 14px 8px}
 body[data-theme="neu"] #view > .cols{margin:10px 12px;padding:12px 12px;gap:16px}
 body[data-theme="neu"] #view .cols > .sec{margin:0;padding:0;background:none;border:0;box-shadow:none}
-body[data-theme="neu"] #view > .blank{height:26px}
+body[data-theme="neu"]:not(.home) #view > .blank{height:26px}
 body[data-theme="neu"] #view > .stack{margin:10px 12px;padding:8px 12px 14px}
 body[data-theme="neu"] #view > .hstat{margin:10px 12px 0;padding:12px 14px 4px}
 body[data-theme="neu"] #view > .hstat .hstatbar{margin:10px 0 0}
@@ -907,8 +904,6 @@ body.hasbg #app > header{background:rgba(248,247,243,var(--card-a-soft,.56));-we
 .pform .pdel{display:block;width:100%;min-height:38px;text-align:center;font-size:.74rem;color:#a25a5a;font-weight:600;padding:6px 0;border:0;border-radius:0}
 /* 배경 사진(종이 카드)·뉴모피즘에서도 기존 두 칸 행과 같은 카드/입체 질감 유지 */
 body.hasbg[data-bg="card"] #view > .hswipe{-webkit-backdrop-filter:blur(var(--card-blur,8px));backdrop-filter:blur(var(--card-blur,8px));background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);border-radius:18px;box-shadow:0 6px 20px rgba(30,30,30,.05)}
-body.hasbg[data-bg="card"] #view > .hswipe,
-body[data-theme="neu"] #view > .hswipe{--hpad:12px;--hgap:16px;margin:10px 12px;padding:12px var(--hpad)}
 body[data-theme="neu"] #view > .hswipe{background:var(--paper);border:1px solid rgba(255,255,255,.55);border-radius:18px;box-shadow:var(--neu-up)}
 body.hasbg[data-theme="neu"] #view > .hswipe{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
 body.hasbg[data-bg="card"] #view > .pbody,
@@ -940,25 +935,31 @@ body.hasbg[data-theme="neu"] .pcard,
 body.hasbg[data-theme="neu"] .pnote{background:rgba(248,247,243,var(--card-a,.78));border:1px solid rgba(230,226,217,.85);box-shadow:none}
 body.hasbg[data-theme="neu"] :is(.pcard,.pnote,.pcemo,.phead .pemo,.pchip,.pseg3 button,.pseg button,.pseg-r label span,.pdday,.paddbig,.pchip.on,.pseg3 button.on,.pseg button.on,.ppill,.pform .hfd,.pstepedit input,.paddstep input,.pquick input){box-shadow:none !important}
 
-/* ===== v24: 홈 스와이프 점 표시 제거 + 홈 세로 여백 살짝 조이기(점점 조밀한 카드/섹션 간격) ===== */
-/* 일반(종이 플랫) 홈: 섹션 위 여백 14→9px, 빈 칸 150→118px — 숨 쉴 틈은 남기고 조금만 당긴다 */
-body.home #view > .sec{padding-top:9px}
-body.home #view > .sec.compact{padding-top:10px;padding-bottom:2px}
-body.home .hswipe > .sec{padding-top:9px;padding-bottom:2px}
-body.home #view > .blank{height:118px}
-/* 종이 카드 모드(배경 사진): 카드 사이 간격을 8→5px, 안쪽 여백도 조금씩 줄여 일기·가계부까지 한눈에 */
-body.home.hasbg[data-bg="card"] #view > .sec{margin:5px 12px;padding:10px 14px 7px}
-body.home.hasbg[data-bg="card"] #view > .sec.compact{padding:10px 14px 5px}
-body.home.hasbg[data-bg="card"] #view > .blank{height:12px}
-body.home.hasbg[data-bg="card"] #view > .hswipe{margin:5px 12px;padding:10px var(--hpad)}
-body.home.hasbg[data-bg="card"] #view > .hswipe > .sec{padding:9px 0 2px}
-body.home.hasbg[data-bg="card"] #view > .sec:last-child{padding-bottom:9px}
-/* 뉴모피즘 홈: 같은 결로 살짝만 */
-body.home[data-theme="neu"] #view > .sec{margin:6px 12px;padding:10px 14px 7px}
-body.home[data-theme="neu"] #view > .sec.compact{padding:10px 14px 5px}
-body.home[data-theme="neu"] #view > .blank{height:12px}
-body.home[data-theme="neu"] #view > .hswipe{margin:6px 12px;padding:10px var(--hpad)}
-body.home[data-theme="neu"] #view > .hswipe > .sec{padding:9px 0 2px}
-body.home.hasbg[data-theme="neu"] #view > .sec{margin:5px 12px;padding:10px 14px 7px}
-body.home.hasbg[data-theme="neu"] #view > .blank{height:12px}
-body.home.hasbg[data-theme="neu"] #view > .hswipe{margin:5px 12px;padding:10px var(--hpad)}
+/* ===== v26: 홈 3모드(종이 플랫·소프트 뉴모피즘·배경 종이 카드) 공통 지오메트리 + 캘린더 아래 빈 다꾸 공간 + 상단바 공통 다꾸 버튼 ===== */
+/* 세로 배치: #view가 화면 높이를 채우고, 캘린더와 스와이프 행 사이 #hgap이 남는 공간을 모두 차지한다.
+   카드의 박스 모델(여백·패딩·테두리 두께·라운드)은 세 모드가 완전히 같고, 테마/배경은 색·그림자만 바꾼다. */
+body.home #page{padding-bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+body.home #view{flex:1 0 auto;display:flex;flex-direction:column}
+body.home #view > .home-gap{flex:1 1 auto;min-height:36px;background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+/* 카드 공통 지오메트리 (IMG_6443 기준: 좌우 12px · 카드 사이 7px · 안쪽 10/14/7px · 테두리 1px · 라운드 18px) */
+body.home #view > .sec,
+body.home #view > .hswipe{box-sizing:border-box;margin:7px 12px 0;border:1px solid transparent;border-radius:18px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.home #view > .sec{padding:10px 14px 7px}
+body.home #view > .sec:first-child{margin-top:5px}
+body.home #view > .sec.compact{padding:10px 14px 5px}
+body.home #view > .hswipe{--hpad:12px;--hgap:16px;padding:10px var(--hpad) 2px}
+body.home #view > .hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);margin:0;padding:9px 0 2px;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+/* 표면 1: 소프트 뉴모피즘(배경 사진 없음) */
+body.home[data-theme="neu"] #view > .sec,
+body.home[data-theme="neu"] #view > .hswipe{background:var(--paper);border-color:rgba(255,255,255,.55);box-shadow:var(--neu-up)}
+/* 표면 2: 배경 사진(종이 카드) · 뉴모피즘+배경 — 테마와 관계없이 반투명 종이 카드 */
+body.home.hasbg[data-bg="card"] #view > .sec,
+body.home.hasbg[data-bg="card"] #view > .hswipe,
+body.home.hasbg[data-theme="neu"] #view > .sec,
+body.home.hasbg[data-theme="neu"] #view > .hswipe{background:rgba(248,247,243,var(--card-a,.78));-webkit-backdrop-filter:blur(var(--card-blur,8px));backdrop-filter:blur(var(--card-blur,8px));border-color:rgba(230,226,217,.85);box-shadow:0 6px 20px rgba(30,30,30,.05)}
+/* 상단바 공통 '다꾸' 버튼: 모든 페이지에서 같은 자리·같은 폭(56px 고정 → 설정·+가 흔들리지 않음), 켜지면 눌린 표시 */
+header #decoBtn{flex:none;width:56px;padding:0;min-height:30px;line-height:28px;text-align:center;border:1px solid transparent;border-radius:99px;font-weight:600;color:var(--sub);white-space:nowrap}
+header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700;box-shadow:none}
+body[data-theme="neu"] header #decoBtn{background:var(--paper);border-color:transparent;box-shadow:var(--neu-up-sm)}
+body[data-theme="neu"] header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:var(--neu-in-sm)}
+body.hasbg[data-theme="neu"] header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:none}

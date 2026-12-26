@@ -27,7 +27,8 @@ const head = (t, r = '', link = '', scrollTo = '') => link
   ? `<button class="head tap" data-a="tab" data-v="${link}"${scrollTo ? ` data-s="${scrollTo}"` : ''}><h2>${t}</h2><span class="meta">${r}<i class="chev" aria-hidden="true">›</i></span></button>`
   : `<div class="head"><h2>${t}</h2><span class="meta">${r}</span></div>`;
 const arrows = () => `<div class="arrows"><button data-a="move" data-v="-1" aria-label="이전">‹</button><button data-a="today" aria-label="오늘">•</button><button data-a="move" data-v="1" aria-label="다음">›</button></div>`;
-const topbar = (t, sub = '', withArrows = true, withDeco = false) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}${withDeco ? `<button class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button>` : ''}</div></div>`;
+/* 상단바(세부 페이지): 다꾸 버튼은 모든 페이지 공통으로 맨 위 머리글(#decoBtn)에 있으므로 여기서는 따로 두지 않는다 */
+const topbar = (t, sub = '', withArrows = true) => `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>${t}</h2>${sub ? `<small>${sub}</small>` : ''}${withArrows ? arrows() : ''}</div></div>`;
 
 const plansOn = k => S.plans.filter(p => p.start <= k && k <= p.end);
 const PLAN_STYLES = [['tape', '테이프'], ['arrow', '화살표']];
@@ -941,7 +942,7 @@ const views = {
     const now = new Date(), k = key(now), list = S.todos[k] || [];
     const hl = S.habits.filter(h => !h.archived), due = hl.filter(h => scheduled(h, now)).length, hdone = hl.filter(h => (((h.marks || {})[k]) || 0) === 1).length;
     return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2, null, 2)}</section>
-    <section class="blank"></section>
+    <div class="home-gap" id="hgap" aria-hidden="true"></div>
     <div class="hswipe" id="hswipe">
       <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section>
       <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section>
@@ -976,7 +977,7 @@ const views = {
   todo() {
     const k = key(cursor), d = cursor, y = d.getFullYear(), m = d.getMonth();
     const list = S.todos[k] || [], doneN = list.filter(t => t.done).length, pct = list.length ? Math.round(doneN / list.length * 100) : 0;
-    return topbar('to do', `${m + 1}월 ${d.getDate()}일`, false, true)
+    return topbar('to do', `${m + 1}월 ${d.getDate()}일`, false)
       + `<section class="tstrip">
           <div class="tbar"><b>${y}년 ${m + 1}월</b><div class="tbar-r"><button data-a="tNav" data-v="-1" aria-label="${todoCalOpen ? '이전 달' : '이전 주'}">‹</button><button class="ttoday" data-a="tToday">오늘</button><button data-a="tNav" data-v="1" aria-label="${todoCalOpen ? '다음 달' : '다음 주'}">›</button></div></div>
           ${tCalendar()}
@@ -1003,7 +1004,7 @@ const views = {
     const overall = tt ? Math.min(100, Math.round(td / tt * 100)) : 0;
     const dueToday = list.filter(h => scheduled(h, today));
     const sub = wv === 'week' ? `${ws.getMonth() + 1}.${ws.getDate()}–${add(ws, 6).getMonth() + 1}.${add(ws, 6).getDate()}` : `${y}년 ${m + 1}월`;
-    return topbar('habit', sub, true, true)
+    return topbar('habit', sub)
       + `<section class="hstat">
           <div class="hstat-l"><b>${overall}<em>%</em></b><small>${wv === 'week' ? '주간 달성률' : `${m + 1}월 달성률`}</small></div>
           <div class="hstat-r"><span>목표 <b>${list.length}</b>개</span><span>오늘 <b>${todayDone}</b>/${todayDue}</span></div>
@@ -1034,7 +1035,7 @@ const views = {
     }
     if (!all.length) body = '<div class="pempty">아직 프로젝트가 없어요.<br>토익 점수, 다이어트, 모으기처럼<br>이루고 싶은 걸 하나 적어 보세요 🌱</div>';
     else if (!body) body = '<div class="pempty sm">해당하는 프로젝트가 없어요</div>';
-    return `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>project</h2><small>진행중 <b>${doing}</b> · 완료 <b>${done}</b></small><button type="button" class="tdeco decoToggle${deco ? ' on' : ''}" data-a="deco" aria-label="다꾸">다꾸</button><button type="button" class="padd" data-a="projNew" aria-label="프로젝트 추가">＋</button></div></div>
+    return `<div class="topbar"><button class="goback" data-a="back" aria-label="뒤로">‹</button><div class="tb"><h2>project</h2><small>진행중 <b>${doing}</b> · 완료 <b>${done}</b></small><button type="button" class="padd" data-a="projNew" aria-label="프로젝트 추가">＋</button></div></div>
       <div class="pbody">
         <div class="pbar"><div class="pchips">${chips.map(([v, l]) => `<button type="button" class="pchip${f === v ? ' on' : ''}" data-a="projFilterSet" data-v="${v}">${l}</button>`).join('')}</div></div>
         <div class="plist">${body}</div>
@@ -1044,7 +1045,7 @@ const views = {
   money() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), vt = mTab();
     const body = vt === 'cal' ? mCalView(y, m) : vt === 'stats' ? mStatsView(y, m) : vt === 'fixed' ? mFixedView(y, m) : mListView(y, m);
-    return topbar(`${y}년 ${m + 1}월`, '', true, true) + mSummary(y, m) + mTabsView() + `<div class="mbody">${body}</div>`;
+    return topbar(`${y}년 ${m + 1}월`, '') + mSummary(y, m) + mTabsView() + `<div class="mbody">${body}</div>`;
   }
 };
 
@@ -1069,7 +1070,9 @@ function render() {
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
   document.body.classList.toggle('home', tab === 'home');
-  $('#decoBtn').hidden = tab === 'todo' || tab === 'habit' || tab === 'money' || tab === 'project';
+  $('#decoBtn').hidden = false;
+  $('#decoBtn').classList.toggle('on', deco);
+  $('#decoBtn').setAttribute('aria-pressed', deco ? 'true' : 'false');
   shownDay = key(new Date());
   v.innerHTML = views[tab]();
   drawStickers();
@@ -1476,6 +1479,7 @@ function setDeco(on) {
   deco = on; sel = null;
   document.body.classList.toggle('deco', on);
   $('#decoBtn').classList.toggle('on', on);
+  $('#decoBtn').setAttribute('aria-pressed', on ? 'true' : 'false');
   document.querySelectorAll('.decoToggle').forEach(b => b.classList.toggle('on', on));
   if (on) document.activeElement?.blur();
   decoBar(); render();
