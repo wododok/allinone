@@ -5,6 +5,11 @@ body{background:var(--bg);color:var(--ink);font-family:var(--user,-apple-system)
 button,input,textarea,select{font:inherit;color:inherit;background:none;border:0;border-radius:0;outline-offset:2px;letter-spacing:inherit}
 button{cursor:pointer}
 input,textarea,select{-webkit-appearance:none;appearance:none;min-width:0}
+/* v41: 입력칸 포커스 때 브라우저·iOS Safari가 그리는 파란 네모(포커스 링) 제거 — 모노톤 잉크 커서·선택색만 남긴다 */
+input:focus,textarea:focus,select:focus,[contenteditable]:focus,
+input:focus-visible,textarea:focus-visible,select:focus-visible,[contenteditable]:focus-visible{outline:none !important}
+input,textarea,select,[contenteditable]{-webkit-tap-highlight-color:transparent;caret-color:var(--ink)}
+::selection{background:rgba(30,30,30,.14);color:inherit}
 ::placeholder{color:var(--faint)}
 [hidden]{display:none!important}
 #app{background-color:var(--bg);background-size:cover;background-position:center;position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);max-width:520px;margin:0 auto}
@@ -246,7 +251,7 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .hfemoji-top{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0 4px;align-self:stretch}
 .hfemo-lbl{font-size:.66rem;font-weight:700;color:var(--sub);letter-spacing:.04em}
 .hfemo{width:78px;height:78px;border:1px solid var(--line);border-radius:99px;text-align:center;font-size:2.3rem;line-height:1;background:#EFECE4;flex:none;padding:0;caret-color:transparent}
-.hfemo:focus{outline:1.5px solid var(--ink);outline-offset:2px;background:#FBF9F4}
+.hfemo:focus{outline:1.5px solid var(--ink) !important;outline-offset:2px;background:#FBF9F4}
 .hfemo::placeholder{opacity:.5}
 .hfemo-tip{font-size:.64rem;color:var(--sub);letter-spacing:.01em}
 .hfin{width:100%;height:40px;border-bottom:1px solid var(--line);font-size:.9rem}
