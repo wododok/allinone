@@ -579,8 +579,16 @@ function todoSnapshotPayload() {
 }
 const todoSnapSig = p => JSON.stringify([p.date, p.done, p.total, p.items]);
 let todoPushT = 0, todoPushSig = '';
+// v40: Supabase URL·Key가 유효할 때만 {base,key,tok}. 설정 전에 todoPushSig를 찍어 두면 나중에 키를 저장해도
+// 시그니처가 같다는 이유로 첫 푸시가 영영 막혔다(입력 전 boot에서 sig가 박힘) → 설정 여부를 먼저 본다.
+function todoPushCfg() {
+  const c = sbCfg();
+  const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
+  return (/^https?:\/\//.test(base) && key) ? { base, key, tok } : null;
+}
 // 할 일·분류가 바뀐 것 같을 때만 1.2초 디바운스로 todo_snapshot(id='today')에 조용히 올린다. 설정 전이면 아무 일도 하지 않는다
 function scheduleTodoPush(delay = 1200) {
+  if (!todoPushCfg()) return; // v40: 설정 전에는 todoPushSig를 남기지 않는다 — 나중에 키를 저장하면 바로 첫 푸시가 나가게
   let sig = '';
   try { sig = todoSnapSig(todoSnapshotPayload()); } catch { return; }
   if (sig === todoPushSig) return;
@@ -590,19 +598,22 @@ function scheduleTodoPush(delay = 1200) {
 }
 async function todoPushNow() {
   clearTimeout(todoPushT); todoPushT = 0;
-  const c = sbCfg();
-  const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
-  if (!/^https?:\/\//.test(base) || !key) return;
+  const cfg = todoPushCfg();
+  if (!cfg) return;
+  const { base, key, tok } = cfg;
   const payload = todoSnapshotPayload();
+  let sig = ''; try { sig = todoSnapSig(payload); } catch {}
   try {
     const h = sbHeaders(key);
     h['Content-Type'] = 'application/json';
     h.Prefer = 'resolution=merge-duplicates,return=minimal';
-    await fetch(`${base}/rest/v1/todo_snapshot?on_conflict=id`, {
+    const r = await fetch(`${base}/rest/v1/todo_snapshot?on_conflict=id`, {
       method: 'POST', headers: h,
       body: JSON.stringify({ id: 'today', sync_key: tok, date: payload.date, payload, updated_at: new Date().toISOString() })
     });
-  } catch { /* 위젯용 배경 전송 — 실패해도 화면에 알리지 않는다 */ }
+    if (r && r.ok === false) throw new Error(`HTTP ${r.status}`);
+    if (sig) todoPushSig = sig;
+  } catch { todoPushSig = ''; /* 위젯용 배경 전송 — 실패해도 화면에 알리지 않는다. v40: 서명을 비워 다음 저장·복귀 때 다시 시도 */ }
 }
 // quick_expenses 행 → 가계부(S.expenses) 레코드. 가계부가 실제로 쓰는 필드(memo·note·cat·pay)에 맞춰 넣는다
 function qeToExpense(row) {
@@ -2207,6 +2218,7 @@ async function importBackup(file) {
     const ac = (data.appleCfg && typeof data.appleCfg === 'object') ? { url: String(data.appleCfg.url || '').trim(), key: String(data.appleCfg.key || '').trim(), token: String(data.appleCfg.token || '').trim() } : null;
     const restoreCfg = !!(ac && (ac.url || ac.key || ac.token));
     if (restoreCfg) { sbSaveCfg({ ...sbCfg(), url: ac.url, key: ac.key, token: ac.token }); lastAutoSync = 0; lastQeSync = 0; } // 30초 쿨다운을 풀어 복원 직후 바로 다시 불러오게
+    if (restoreCfg) todoPushSig = ''; // v40: 복원한 설정으로 위젯 스냅샷도 바로 다시 올리도록 서명 캐시를 비운다
     reflowShortViewport(); // html.vshort를 다시 잰다 — 백업 직후 v35처럼 아래 여백이 벌어지던 문제 방지
     scheduleTodoPush(); // 복원된 오늘의 할 일을 위젯 스냅샷에도 바로 올린다 (save()에서 이미 예약됐어도 안전)
     if (restoreCfg) { // 복원한 설정으로 애플 캘린더·뒷면탭 지출을 조용히 곧바로 다시 불러온다
@@ -2494,7 +2506,16 @@ const actions = {
     if (S.todoCollapsed && S.todoCollapsed[v]) delete S.todoCollapsed[v];
     todoAddCat = todoAddCat === v ? null : v;
     render();
-    if (todoAddCat) setTimeout(() => { const i = $('#taddInput'); if (i && i.focus) i.focus(); }, 40);
+    // v40: iOS 가상 키보드 팝업 — 예전처럼 setTimeout(40ms) 뒤에 focus() 하면 사용자 제스처가 끝난 뒤라 키보드가 안 올라온다.
+    // render()가 방금 DOM에 넣은 입력칸을 같은 click 스택 안에서 곧바로(동기로) focus() 해야 탭 한 번에 입력·키보드가 바로 뜬다.
+    if (todoAddCat) {
+      const i = $('#taddInput');
+      if (i && i.focus) {
+        try { i.focus({ preventScroll: true }); } catch { try { i.focus(); } catch {} }
+        // 키보드가 올라온 뒤 입력칸이 보이도록 — focus 다음에 부드럽게 가까운 위치로만 스크롤
+        if (i.scrollIntoView) { try { i.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {} }
+      }
+    }
   },
   tCatToggle(v) {
     S.todoCollapsed ||= {};
@@ -2625,6 +2646,7 @@ const actions = {
   async sbSync() {
     const form = document.querySelector('.sbset');
     if (form) sbCollect(form);
+    todoPushSig = ''; todoPushNow(); // v40: '지금 불러오기'와 함께 위젯용 오늘의 할 일 스냅샷도 서명 캐시를 건너뛰고 바로 올린다
     await appleSync();
   },
   /* 가계부 */
@@ -2845,7 +2867,9 @@ document.addEventListener('submit', e => {
     const txt = String(v.text || '').trim(); if (!txt) return;
     t.subtasks = tSubs(t); t.subtasks.push({ id: uid(), text: txt, done: false });
     save(); refresh();
-    setTimeout(() => { const i = document.getElementById('tSubAddInput'); if (i && i.focus) i.focus(); }, 40);
+    // v40: iOS 키보드 유지 — 제출(추가·Done) 스택 안에서 하위 할 일 입력칸에 동기 focus (예전 40ms setTimeout은 제스처 밖)
+    const si = document.getElementById('tSubAddInput');
+    if (si && si.focus) { try { si.focus({ preventScroll: true }); } catch { try { si.focus(); } catch {} } }
     return;
   }
   if (f.dataset.f === 'todoMove') {
@@ -2933,7 +2957,7 @@ document.addEventListener('submit', e => {
     } else if (s.logId) { p.logs = logs.filter(l => l.id !== s.logId); s.logId = null; }
     save(); projStepOpen = null; refresh(); toast('저장했어요'); return;
   }
-  if (f.dataset.f === 'sbSave') { sbCollect(f); refresh(); toast('저장했어요'); return; }
+  if (f.dataset.f === 'sbSave') { sbCollect(f); todoPushSig = ''; todoPushNow(); refresh(); toast('저장했어요'); return; } // v40: 키를 저장하면 위젯 스냅샷을 바로 올린다(서명 캐시 무시)
   save(); refresh();
 });
 document.addEventListener('input', e => {
@@ -3047,6 +3071,7 @@ document.addEventListener('visibilitychange', () => {
   appleSync({ silent: true }); // 앱으로 돌아오면 애플 캘린더를 조용히 다시 불러온다 (30초 스로틀)
   quickExpenseSync(); // v37: 단축어로 넣은 지출도 조용히 가져온다 (30초 스로틀)
   scheduleTodoPush(); // v37: 날짜가 넘어갔으면 오늘의 할 일 스냅샷을 새 날짜로 올린다
+  todoPushNow(); // v40: 복귀할 때마다 서명 캐시(todoPushSig)와 무관하게 한 번 직접 올린다 — 키를 나중에 넣어도 막히지 않게
   reflowShortViewport(); // v37 보정: 파일 선택기·시트에서 돌아오면 화면 높이(html.vshort)를 다시 잰다
 });
 
@@ -3063,4 +3088,5 @@ document.addEventListener('visibilitychange', () => {
   setTimeout(() => appleSync({ silent: true }), 0);
   // v37: 단축어로 넣은 지출을 조용히 가져오고, 오늘의 할 일 스냅샷(위젯용)을 한 번 올린다
   setTimeout(() => { quickExpenseSync(); scheduleTodoPush(); }, 0);
+  setTimeout(todoPushNow, 0); // v40: 부팅 때 설정이 유효하면 위의 디바운스 타이머를 취소하고(todoPushNow가 clearTimeout) 한 번 직접 올린다
 })();
