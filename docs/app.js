@@ -13,13 +13,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], qeSeen:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null, photoTarget = null;
 let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projQuickAdd = true;
 const urls = {};
-const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.'));
+// 저장할 때마다 오늘의 할 일 스냅샷(위젯용)이 달라졌는지 보고, 달라졌을 때만 잠시 뒤 조용히 올린다(v37)
+const save = () => { scheduleTodoPush(); return DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.')); };
 
 /* ---------- 조각 ---------- */
 const title = (t, r = '') => `<div class="title"><span>${t}</span>${r}</div>`;
@@ -558,6 +559,105 @@ async function appleSync(opts = {}) {
     }
   })();
   try { await appleSyncP; } finally { appleSyncing = false; appleSyncP = null; }
+}
+/* ---------- v37: 위젯용 할 일 스냅샷(todo_snapshot) · 단축어 지출(quick_expenses) ---------- */
+const kstIso = ms => new Date(ms + KST_MS).toISOString().slice(0, 19) + '+09:00';
+// Scriptable 투두 위젯이 읽는 오늘의 할 일 스냅샷. 안 끝난 일 먼저 → 끝난 일, 최대 8개.
+function todoSnapshotPayload() {
+  const dateK = kstKey(Date.now()), localK = key(new Date());
+  const raw = (S.todos && (S.todos[dateK] || (localK !== dateK ? S.todos[localK] : null))) || [];
+  const list = Array.isArray(raw) ? raw.filter(t => t && typeof t === 'object') : [];
+  const done = list.filter(t => t.done).length;
+  const items = list.map((t, i) => ({ t, i }))
+    .sort((a, b) => (Number(!!a.t.done) - Number(!!b.t.done)) || (a.i - b.i))
+    .slice(0, 8)
+    .map(({ t }) => {
+      const c = (S.todoCats && S.todoCats.length) ? tCatOf(t) : { tone: 0, name: '' };
+      return { text: String(t.t ?? ''), done: !!t.done, color: TONES[c.tone] || TONES[0], cat: String(c.name || '') };
+    });
+  return { date: dateK, done, total: list.length, items, updatedAt: kstIso(Date.now()) };
+}
+const todoSnapSig = p => JSON.stringify([p.date, p.done, p.total, p.items]);
+let todoPushT = 0, todoPushSig = '';
+// 할 일·분류가 바뀐 것 같을 때만 1.2초 디바운스로 todo_snapshot(id='today')에 조용히 올린다. 설정 전이면 아무 일도 하지 않는다
+function scheduleTodoPush(delay = 1200) {
+  let sig = '';
+  try { sig = todoSnapSig(todoSnapshotPayload()); } catch { return; }
+  if (sig === todoPushSig) return;
+  todoPushSig = sig;
+  clearTimeout(todoPushT);
+  todoPushT = setTimeout(todoPushNow, Math.max(0, delay));
+}
+async function todoPushNow() {
+  clearTimeout(todoPushT); todoPushT = 0;
+  const c = sbCfg();
+  const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
+  if (!/^https?:\/\//.test(base) || !key) return;
+  const payload = todoSnapshotPayload();
+  try {
+    const h = sbHeaders(key);
+    h['Content-Type'] = 'application/json';
+    h.Prefer = 'resolution=merge-duplicates,return=minimal';
+    await fetch(`${base}/rest/v1/todo_snapshot?on_conflict=id`, {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ id: 'today', sync_key: tok, date: payload.date, payload, updated_at: new Date().toISOString() })
+    });
+  } catch { /* 위젯용 배경 전송 — 실패해도 화면에 알리지 않는다 */ }
+}
+// quick_expenses 행 → 가계부(S.expenses) 레코드. 가계부가 실제로 쓰는 필드(memo·note·cat·pay)에 맞춰 넣는다
+function qeToExpense(row) {
+  const expCats = mCats().expense;
+  const catRaw = row.category_id != null ? String(row.category_id) : '';
+  const cat = expCats.some(c => c.id === catRaw) ? catRaw : (expCats.some(c => c.id === 'me1') ? 'me1' : ((expCats[0] || {}).id || ''));
+  const assets = mAssets();
+  const accRaw = row.account_id != null ? String(row.account_id) : '';
+  const pay = assets.some(a => a.id === accRaw) ? accRaw : (assets.some(a => a.id === 'ma1') ? 'ma1' : ((assets[0] || {}).id || ''));
+  const dRaw = String(row.date || '').slice(0, 10);
+  return {
+    id: 'qe:' + String(row.id), type: 'expense',
+    amount: Math.max(0, Math.round(Number(row.amount) || 0)),
+    memo: String(row.title || '').trim() || '지출',
+    note: String(row.memo || ''),
+    date: /^\d{4}-\d{2}-\d{2}$/.test(dRaw) ? dRaw : pTodayK(),
+    cat, pay, fixedId: ''
+  };
+}
+// 이미 가계부에 있거나(qe:<id>) 예전에 가져왔다가 앱에서 지운 항목(S.qeSeen)은 다시 넣지 않는다. 새로 넣은 개수를 돌려준다
+function mergeQuickExpenses(rows) {
+  if (!Array.isArray(rows)) return 0;
+  if (!Array.isArray(S.expenses)) S.expenses = [];
+  if (!Array.isArray(S.qeSeen)) S.qeSeen = [];
+  let n = 0;
+  for (const row of rows) {
+    if (!row || row.id == null || String(row.id) === '') continue;
+    const rawId = String(row.id), qid = 'qe:' + rawId;
+    if (S.expenses.some(t => t && t.id === qid)) continue;
+    if (S.qeSeen.indexOf(rawId) >= 0) continue;
+    S.expenses.push(qeToExpense(row));
+    S.qeSeen.push(rawId);
+    n++;
+  }
+  if (S.qeSeen.length > 500) S.qeSeen = S.qeSeen.slice(-500);
+  return n;
+}
+let qeSyncing = false, lastQeSync = 0;
+// 뒷면 탭 단축어가 quick_expenses에 넣은 지출을 조용히 가져온다. appleSync와 같은 30초 쿨다운
+async function quickExpenseSync() {
+  const c = sbCfg();
+  const base = sbBase(c.url), key = (c.key || '').trim();
+  if (!/^https?:\/\//.test(base) || !key) return;
+  const now = Date.now();
+  if (qeSyncing || now - lastQeSync < 30000) return;
+  lastQeSync = now; qeSyncing = true;
+  try {
+    const q = `${base}/rest/v1/quick_expenses?select=id,date,amount,title,category_id,memo,account_id&order=date.desc,created_at.desc&limit=200`;
+    const r = await fetch(q, { headers: sbHeaders(key) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const rows = await r.json();
+    const n = mergeQuickExpenses(rows);
+    if (n > 0) { await save(); refresh(); toast(`단축어 지출 ${n}건을 가계부에 넣었어요`); }
+  } catch { /* 조용히 무시 — 다음에 앱으로 돌아올 때 다시 시도 */ }
+  finally { qeSyncing = false; }
 }
 let toastT = 0;
 function toast(msg) {
@@ -1196,6 +1296,38 @@ let sheet = null;
 function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); hydratePhotos(); }
 function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; photoTarget = null; }
 function refresh() { render(); if (sheet) { $('#panel').innerHTML = sheet(); hydratePhotos(); } }
+
+/* ---------- v37: 해시 라우트 — 위젯 링크(allinone/#todo)로 열면 그 화면 바로 열기 ---------- */
+const HASH_TABS = ['home', 'todo', 'habit', 'money', 'diary', 'project'];
+function hashName() {
+  try {
+    if (typeof location === 'undefined' || !location) return '';
+    return String(location.hash || '').replace(/^#\/?/, '').trim().toLowerCase();
+  } catch { return ''; }
+}
+function applyHashRoute() {
+  const h = hashName();
+  if (!h) return false;
+  const wantSettings = h === 'settings';
+  if (!wantSettings && !HASH_TABS.includes(h)) return false;
+  if (deco) setDeco(false);
+  closeSheet(); // 해시로 화면이 바뀌면 열려 있던 시트(설정 등)는 닫는다
+  tab = wantSettings ? 'home' : h; cursor = new Date(); openDay = null; todoAddCat = null; memoDraft = null;
+  render();
+  if (wantSettings) actions.settings();
+  const m = $('#main'); if (m) m.scrollTop = 0;
+  return true;
+}
+// 탭을 누르면 주소 끝 해시도 같이 맞춰 둔다(뒤로가기 기록은 남기지 않도록 replaceState)
+function setUrlHash(v) {
+  try {
+    if (typeof history === 'undefined' || typeof location === 'undefined') return;
+    const base = String(location.pathname || '') + String(location.search || '');
+    if (!base) return;
+    history.replaceState(null, '', v && v !== 'home' ? '#' + v : base);
+  } catch {}
+}
+if (typeof addEventListener === 'function') addEventListener('hashchange', () => { applyHashRoute(); });
 
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
@@ -2072,6 +2204,8 @@ function migrate(data) {
   });
   /* v32: 할 일에 memo·photoId·subtasks, 접힌 카테고리 목록(todoCollapsed)을 안전하게 채운다 */
   next.todoCollapsed = (next.todoCollapsed && typeof next.todoCollapsed === 'object' && !Array.isArray(next.todoCollapsed)) ? next.todoCollapsed : {};
+  /* v37: 단축어 지출(quick_expenses)로 이미 가져온 id 목록 — 앱에서 지운 항목이 다시 살아나지 않게 */
+  next.qeSeen = (Array.isArray(next.qeSeen) ? next.qeSeen : []).filter(id => typeof id === 'string' && id).slice(-500);
   next.todos = (next.todos && typeof next.todos === 'object' && !Array.isArray(next.todos)) ? next.todos : {};
   for (const tk of Object.keys(next.todos)) {
     if (!Array.isArray(next.todos[tk])) { delete next.todos[tk]; continue; }
@@ -2201,7 +2335,7 @@ function migrate(data) {
 const actions = {
   tab(v, el) {
     if (deco) setDeco(false);
-    tab = v; cursor = new Date(); openDay = null; todoAddCat = null; memoDraft = null; render();
+    tab = v; cursor = new Date(); openDay = null; todoAddCat = null; memoDraft = null; setUrlHash(v); render();
     const m = $('#main'); m.scrollTop = 0;
     const s = el?.dataset.s;
     if (s) requestAnimationFrame(() => document.getElementById(s)?.scrollIntoView({block:'start', behavior:'smooth'}));
@@ -2210,7 +2344,7 @@ const actions = {
     if (deco) setDeco(false);
     if (tab === 'day') { cursor = new Date(cursor.getFullYear(), cursor.getMonth(), 1); tab = 'diary'; }
     else tab = 'home';
-    openDay = null; render(); $('#main').scrollTop = 0;
+    openDay = null; setUrlHash(tab); render(); $('#main').scrollTop = 0;
   },
   dayPage(v) {
     if (deco) setDeco(false);
@@ -2880,16 +3014,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); }
   appleSync({ silent: true }); // 앱으로 돌아오면 애플 캘린더를 조용히 다시 불러온다 (30초 스로틀)
+  quickExpenseSync(); // v37: 단축어로 넣은 지출도 조용히 가져온다 (30초 스로틀)
+  scheduleTodoPush(); // v37: 날짜가 넘어갔으면 오늘의 할 일 스냅샷을 새 날짜로 올린다
 });
 
 (async () => {
   try { S = migrate(await DB.get('state')); }
   catch { $('#view').textContent = '저장소를 열지 못했어요. 앱을 완전히 닫았다가 다시 열어 주세요.'; return; }
   await applyFont(); await applyBg(); applyTheme(); markShortViewport(); render();
+  applyHashRoute(); // v37: 위젯 링크의 #todo 같은 해시가 있으면 그 화면을 바로 연다
   // iOS 홈 화면 웹앱은 첫 레이아웃 뒤에 뷰포트 높이가 늦게 바뀐다(짧게 줄거나 화면 끝까지 늘어난다) → 한 번 더 확인
   [250, 900, 1800].forEach(ms => setTimeout(markShortViewport, ms));
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   // 첫 화면을 그린 뒤 조용히 애플 캘린더를 다시 불러온다 — 화면 그리기를 막지 않도록 다음 틱에
   setTimeout(() => appleSync({ silent: true }), 0);
+  // v37: 단축어로 넣은 지출을 조용히 가져오고, 오늘의 할 일 스냅샷(위젯용)을 한 번 올린다
+  setTimeout(() => { quickExpenseSync(); scheduleTodoPush(); }, 0);
 })();
