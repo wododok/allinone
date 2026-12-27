@@ -401,10 +401,13 @@ function sbCollect(form) {
   sbSaveCfg(c); return c;
 }
 const fmtWhen = iso => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}.${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function appleInfoHtml(c) {
+  const st = c.lastStatus === 'ok' ? '성공' : c.lastStatus === 'error' ? '실패' : c.lastStatus === 'loading' ? '불러오는 중…' : '';
+  return c.lastAt ? `마지막 동기화 ${fmtWhen(c.lastAt)} · <b>${st}</b>${c.lastMsg ? ` · ${esc(c.lastMsg)}` : ''}` : '아직 동기화한 적이 없어요.';
+}
 function appleSettings() {
   const c = sbCfg();
-  const st = c.lastStatus === 'ok' ? '성공' : c.lastStatus === 'error' ? '실패' : c.lastStatus === 'loading' ? '불러오는 중…' : '';
-  const info = c.lastAt ? `마지막 동기화 ${fmtWhen(c.lastAt)} · <b>${st}</b>${c.lastMsg ? ` · ${esc(c.lastMsg)}` : ''}` : '아직 동기화한 적이 없어요.';
+  const info = appleInfoHtml(c);
   return `<form class="sbset" data-f="sbSave">
     <label><span>Project URL</span><input name="url" inputmode="url" autocomplete="off" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></label>
     <label><span>Publishable Key <small>또는 anon key</small></span><input name="key" autocomplete="off" placeholder="sb_publishable_… 또는 eyJ…" value="${esc(c.key || '')}"></label>
@@ -418,26 +421,57 @@ function appleColorSettings() {
   const names = appleCalNames().filter(n => !isHiddenCalSetting(n)); if (!names.length) return '';
   return `<div class="calcols"><span class="calcols-t">캘린더별 색상</span>${names.map(n => `<label class="calcol"><input type="color" data-i="calColor" data-d="${esc(n)}" value="${appleCalColor(n, names)}" aria-label="${esc(n)} 색상"><span>${esc(n)}</span></label>`).join('')}<p class="sbtip">단축어는 캘린더 색상 코드를 보내지 않아서 캘린더 이름별로 쓰고 있는 파스텔 색에 맞춰 두었어요. 원하는 색으로 바꿀 수 있어요.</p></div>`;
 }
-async function appleSync() {
+let appleSyncing = false, appleSyncP = null, lastAutoSync = 0;
+// silent: 앱 열기·복귀 때 조용히 동기화. 로딩 표시·토스트 없이, 바뀐 게 있거나 상태가 ok가 아니었을 때만 저장·다시 그리기
+async function appleSync(opts = {}) {
+  const silent = !!(opts && opts.silent);
   const c = sbCfg();
   const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
-  if (!/^https?:\/\//.test(base) || !key) { c.lastStatus = 'error'; c.lastMsg = 'URL과 Key를 입력해 주세요'; sbSaveCfg(c); refresh(); toast('Project URL과 Key를 먼저 입력해 주세요'); return; }
-  c.lastStatus = 'loading'; c.lastMsg = ''; sbSaveCfg(c); refresh();
-  try {
-    let q = `${base}/rest/v1/calendar_events?select=*&order=start_at.asc`;
-    if (tok) q += `&sync_key=eq.${encodeURIComponent(tok)}`;
-    const r = await fetch(q, { headers: sbHeaders(key) });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const rows = await r.json();
-    if (!Array.isArray(rows)) throw new Error('응답 형식이 올바르지 않아요');
-    S.appleEvents = rows.filter(e => e && e.start_at).map(e => ({ id: String(e.id ?? uid()), title: String(e.title ?? ''), start_at: String(e.start_at), end_at: e.end_at ? String(e.end_at) : null, all_day: !!e.all_day, calendar_name: e.calendar_name ? String(e.calendar_name) : '', sync_key: e.sync_key ? String(e.sync_key) : '', updated_at: e.updated_at ? String(e.updated_at) : null }));
-    await save();
-    c.lastAt = new Date().toISOString(); c.lastStatus = 'ok'; c.lastMsg = `${S.appleEvents.length}개 일정`;
-    sbSaveCfg(c); refresh(); toast(`애플 캘린더 ${S.appleEvents.length}개 일정을 불러왔어요`);
-  } catch (err) {
-    c.lastAt = new Date().toISOString(); c.lastStatus = 'error'; c.lastMsg = String((err && err.message) || '불러오지 못했어요');
-    sbSaveCfg(c); refresh(); toast('애플 캘린더를 불러오지 못했어요');
+  if (!/^https?:\/\//.test(base) || !key) {
+    if (silent) return;
+    c.lastStatus = 'error'; c.lastMsg = 'URL과 Key를 입력해 주세요'; sbSaveCfg(c); refresh(); toast('Project URL과 Key를 먼저 입력해 주세요'); return;
   }
+  if (appleSyncing) { // 이미 불러오는 중이면 silent는 건너뛰고, 수동은 끝난 뒤 한 번 더 불러온다
+    if (silent) return;
+    try { await appleSyncP; } catch {}
+  }
+  if (silent) {
+    const now = Date.now();
+    if (appleSyncing || now - lastAutoSync < 30000) return;
+  }
+  lastAutoSync = Date.now();
+  appleSyncing = true;
+  appleSyncP = (async () => {
+    if (!silent) { c.lastStatus = 'loading'; c.lastMsg = ''; sbSaveCfg(c); refresh(); }
+    try {
+      let q = `${base}/rest/v1/calendar_events?select=*&order=start_at.asc`;
+      if (tok) q += `&sync_key=eq.${encodeURIComponent(tok)}`;
+      const r = await fetch(q, { headers: sbHeaders(key) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const rows = await r.json();
+      if (!Array.isArray(rows)) throw new Error('응답 형식이 올바르지 않아요');
+      const prevStatus = c.lastStatus;
+      const next = rows.filter(e => e && e.start_at).map(e => ({ id: String(e.id ?? uid()), title: String(e.title ?? ''), start_at: String(e.start_at), end_at: e.end_at ? String(e.end_at) : null, all_day: !!e.all_day, calendar_name: e.calendar_name ? String(e.calendar_name) : '', sync_key: e.sync_key ? String(e.sync_key) : '', updated_at: e.updated_at ? String(e.updated_at) : null }));
+      if (silent) {
+        const changed = JSON.stringify(next) !== JSON.stringify(S.appleEvents || []);
+        c.lastAt = new Date().toISOString(); c.lastStatus = 'ok'; c.lastMsg = `${next.length}개 일정`;
+        sbSaveCfg(c);
+        const infoEl = $('#panel .sbinfo'); if (infoEl) infoEl.innerHTML = appleInfoHtml(c);
+        if (changed || prevStatus !== 'ok') { S.appleEvents = next; await save(); refresh(); }
+      } else {
+        S.appleEvents = next;
+        await save();
+        c.lastAt = new Date().toISOString(); c.lastStatus = 'ok'; c.lastMsg = `${S.appleEvents.length}개 일정`;
+        sbSaveCfg(c); refresh(); toast(`애플 캘린더 ${S.appleEvents.length}개 일정을 불러왔어요`);
+      }
+    } catch (err) {
+      c.lastAt = new Date().toISOString(); c.lastStatus = 'error'; c.lastMsg = String((err && err.message) || '불러오지 못했어요');
+      sbSaveCfg(c);
+      const infoEl = $('#panel .sbinfo'); if (infoEl) infoEl.innerHTML = appleInfoHtml(c);
+      if (!silent) { refresh(); toast('애플 캘린더를 불러오지 못했어요'); }
+    }
+  })();
+  try { await appleSyncP; } finally { appleSyncing = false; appleSyncP = null; }
 }
 let toastT = 0;
 function toast(msg) {
@@ -2394,7 +2428,11 @@ document.addEventListener('focusin', e => {
   const el = e.target;
   if (el && el.classList && el.classList.contains('hfemo')) { try { el.select(); } catch {} }
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (shownDay !== key(new Date())) { cursor = new Date(); closeSheet(); render(); }
+  appleSync({ silent: true }); // 앱으로 돌아오면 애플 캘린더를 조용히 다시 불러온다 (30초 스로틀)
+});
 
 (async () => {
   try { S = migrate(await DB.get('state')); }
@@ -2402,4 +2440,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && sh
   await applyFont(); await applyBg(); applyTheme(); render();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  // 첫 화면을 그린 뒤 조용히 애플 캘린더를 다시 불러온다 — 화면 그리기를 막지 않도록 다음 틱에
+  setTimeout(() => appleSync({ silent: true }), 0);
 })();
