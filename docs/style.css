@@ -298,23 +298,25 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tcweeks{display:grid;transition:grid-template-rows .28s cubic-bezier(.25,.8,.25,1)}
 .tcw{min-height:0;overflow:hidden;transition:opacity .2s ease}
 .tcdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:2px 0}
-.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;height:66px;padding:2px 0 0;border-radius:14px}
-.tcday .tbadge{position:relative;display:flex;align-items:center;justify-content:center;width:28px;height:23px;color:#E0E0E5;flex:none}
-.tcday .tbadge .tclover{position:absolute;inset:0;width:100%;height:100%;fill:currentColor}
-.tcday .tbadge b{position:relative;font-size:.6rem;font-weight:800;line-height:1;color:#1E1E1E;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
-.tcday .tbadge.done b{font-size:.54rem}
-.tcday .tbadge.none{visibility:hidden}
-.tcday .tcnum{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:99px;font-size:.88rem;font-weight:700;letter-spacing:-.02em;line-height:1;color:#1E1E1E;flex:none;transition:transform .1s ease}
-.tcday.sun .tcnum,.tcday.hol .tcnum{color:#e2574c}
-.tcday.sat .tcnum{color:#4f7ee0}
+/* v34: 날짜 숫자 자체가 도형 — 완료한 할 일이 1개라도 있으면 그 카테고리 색으로 채워지고, 여러 색이면 자연스럽게 섞인다 */
+.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;height:80px;padding:2px 0 0;border-radius:14px}
+.tcal.open .tcday{height:68px}
+.tcday .tcnum{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:12px;background:rgba(30,30,30,.045);font-size:.9rem;font-weight:700;letter-spacing:-.02em;line-height:1;color:#1E1E1E;flex:none;transition:transform .1s ease,background .15s ease}
+.tcday .tcnum.fill{font-weight:800}
+.tcday.sun .tcnum:not(.fill),.tcday.hol .tcnum:not(.fill){color:#e2574c}
+.tcday.sat .tcnum:not(.fill){color:#4f7ee0}
 .tcday.today:not(.sel) .tcnum{box-shadow:inset 0 0 0 1.5px #1E1E1E}
 .tcday.sel .tcnum{background:#111;color:#fff;box-shadow:none}
+.tcday.sel .tcnum.fill{box-shadow:0 0 0 2px #FCFBF9,0 0 0 4px #111}
 .tcday.out .tcnum{color:#C6C6CC;font-weight:600}
-.tcday.out .tbadge{opacity:.45}
-.tcday.out .tev{opacity:.4}
-.tcday .tev{display:block;width:4px;height:4px;min-height:4px;border-radius:99px;background:#e0645c}
-.tcday .tev.none{visibility:hidden}
+.tcday.out .tcnum.fill{opacity:.45}
+.tcday.out .tcevs{opacity:.4}
 .tcday:active .tcnum{transform:scale(.92)}
+/* v34: 빨간 점 대신 그날 일정 제목을 작은 글씨로(테이프 없이 일정 색 글자만) */
+.tcday .tcevs{display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;min-width:0;padding:0 2px;box-sizing:border-box}
+.tcday .tcev{display:block;font-size:.72rem;line-height:1.25;font-weight:700;letter-spacing:-.03em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcday .tcev-more{font-size:.62rem;font-weight:700;color:#A0A0A6;letter-spacing:0}
+.tcal.open .tcday .tcev-more{display:none}
 .tcalbtn{display:none}
 @media (prefers-reduced-motion:reduce){.tcweeks,.tcw{transition:none}}
 .tcats{padding:4px var(--pad) 0}
@@ -340,24 +342,29 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tadd-go{font-size:.7rem;font-weight:700;color:#6E6B64;border:1px solid #E4E4E8;border-radius:99px;padding:4px 10px;flex:none}
 .tadd-x{color:#B4B4BA;font-size:.9rem;width:24px;height:28px;flex:none;padding:0}
 .trow{display:flex;align-items:flex-start;gap:10px;min-height:40px;padding:4px 0}
-.tcheck{width:23px;height:23px;border-radius:8px;background:#ECECEF;border:0;flex:none;font-size:11px;font-weight:900;line-height:1;text-align:center;color:transparent;padding:0;display:inline-flex;align-items:center;justify-content:center;margin-top:2px;transition:background .15s ease,transform .1s ease}
+/* v34: 가장 기본적인 빈 동그라미 ○ 체크리스트 — 다한 것만 카테고리 색으로 채우고 체크가 뜬다 */
+.tcheck{width:23px;height:23px;border-radius:50%;background:transparent;border:1.8px solid rgba(30,30,30,.22);flex:none;font-size:12px;font-weight:900;line-height:1;text-align:center;color:transparent;padding:0;display:inline-flex;align-items:center;justify-content:center;margin-top:2px;box-sizing:border-box;transition:background .15s ease,border-color .15s ease,transform .1s ease}
 .tcheck:active{transform:scale(.9)}
-.tcheck.on{color:#1E1E1E}
+.tcheck.on{border-color:transparent;color:#1E1E1E}
 .tmain{flex:1;min-width:0;display:flex;flex-direction:column}
 .trow .tgrow{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:3px 0 1px;min-height:28px}
 .tgtext{flex:1;min-width:0;display:block}
 .trow .tt{display:block;font-size:.86rem;line-height:1.42;overflow-wrap:anywhere;letter-spacing:-.01em}
 .trow .tmemo{display:block;font-size:.68rem;color:#98989E;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
 .trow.done .tt{color:#B9B9BF;text-decoration:line-through}
+/* v34: 배경 사진 위에서도 완료한 할 일 글씨가 읽히게 */
+body.hasbg .trow.done .tt{color:rgba(30,30,30,.62)}
 .tthumb{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:none;background:#ECECEF;box-shadow:0 0 0 1px rgba(30,30,30,.05)}
 .tthumb.ph-missing{display:none}
 .tmore{color:#B0B0B6;width:24px;height:30px;font-size:1.1rem;line-height:1;flex:none;padding:0;margin-top:1px}
 /* 하위 할 일: 부모 아래에 살짝 들여쓰기 */
 .tsubs{display:flex;flex-direction:column;gap:1px;padding:1px 0 5px 2px}
 .tsub{display:flex;align-items:flex-start;gap:8px;min-height:28px;padding:3px 0}
-.tsub-check{width:17px;height:17px;border-radius:6px;background:#ECECEF;flex:none;font-size:9px;font-weight:900;line-height:1;color:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0;margin-top:2px}
+.tsub-check{width:17px;height:17px;border-radius:50%;background:transparent;border:1.6px solid rgba(30,30,30,.24);flex:none;font-size:9.5px;font-weight:900;line-height:1;color:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0;margin-top:2px;box-sizing:border-box}
+.tsub-check.on{border-color:transparent;color:#1E1E1E}
 .tsub-text{flex:1;min-width:0;font-size:.79rem;line-height:1.45;overflow-wrap:anywhere;color:#3A3A3E}
 .tsub.on .tsub-text{color:#B0B0B6;text-decoration:line-through}
+body.hasbg .tsub.on .tsub-text{color:rgba(30,30,30,.58)}
 .tsub-del{width:22px;height:24px;color:#C0C0C6;font-size:.85rem;line-height:1;flex:none;padding:0}
 .tempty-row{color:#B0B0B6;font-size:.72rem;padding:6px 0 10px}
 .tcatAdd{display:block;width:calc(100% - var(--pad) * 2);margin:8px var(--pad) 14px;min-height:40px;border:1px dashed #D4D4DA;border-radius:99px;color:#8E8E94;font-size:.76rem;font-weight:600}
@@ -609,14 +616,17 @@ body.hasbg #app > #decoBar{z-index:4}
 body.hasbg #app{background-color:transparent}
 body.hasbg #app::before{inset:0;top:0;left:0;right:0;bottom:0;width:100%;height:100%;min-height:100vh;min-height:100dvh}
 body.hasbg #app > header{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;border-bottom:0}
+/* v34: 피클처럼 사진을 비추는 유리 상단바 — 맨 위(상태 표시줄 y=0)부터 사진이 그대로 지나가고,
+   헤더 뒤에서만 부드럽게 흐려지며 아래로 사라진다(경계선·불투명 띠 없음, apple-mobile-web-app-status-bar-style=black-translucent) */
+body.hasbg #app > header::before{content:'';position:absolute;left:0;right:0;top:calc(-1 * env(safe-area-inset-top));height:calc(env(safe-area-inset-top) + 76px);z-index:-1;pointer-events:none;background:linear-gradient(to bottom,rgba(252,251,249,.26) 0%,rgba(252,251,249,.10) 55%,rgba(252,251,249,0) 100%);-webkit-backdrop-filter:blur(14px) saturate(1.15);backdrop-filter:blur(14px) saturate(1.15);-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 40%,rgba(0,0,0,.55) 68%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0,#000 40%,rgba(0,0,0,.55) 68%,transparent 100%)}
+/* iOS 26.1 이전 홈 화면 웹앱은 상태 표시줄 뒤가 완전 투명 + 흰 시계라, 사진 맨 위가 밝으면 그 구간만 살짝 어두운 유리로 깐다(JS가 html.top-tint 토글) */
+html.top-tint body.hasbg #app > header::before{background:linear-gradient(to bottom,rgba(var(--top-tint,26,36,54),var(--top-tint-a,.4)) 0%,rgba(var(--top-tint,26,36,54),calc(var(--top-tint-a,.4) * .58)) 46%,rgba(var(--top-tint,26,36,54),0) 100%)}
 body.hasbg #app > header > button:not(.logo):not(#decoBtn){background:rgba(252,251,249,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.5);border-radius:99px;min-height:32px;height:32px;padding:0 14px;line-height:30px;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(30,30,30,.10)}
 body.hasbg #app > header > button.plus{padding:0;width:36px;font-size:1.35rem;font-weight:400}
 body.hasbg #app > header #decoBtn:not(.on){background:rgba(252,251,249,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-color:rgba(255,255,255,.5);color:var(--ink);box-shadow:0 1px 3px rgba(30,30,30,.10)}
 body.hasbg #app > header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:none}
 body.hasbg .tcatAdd{background:rgba(252,251,249,var(--card-a-soft,.68));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:rgba(30,30,30,.16);color:var(--ink);font-weight:700}
-/* 상단 상태 표시줄(사진 맨 위 색)과 사진을 부드럽게 잇는 14px 페이드 — 사진이 있을 때만 보인다 */
-#app::after{content:'';position:absolute;left:0;right:0;top:0;height:14px;z-index:0;pointer-events:none;display:none;background:linear-gradient(to bottom,var(--bg-top,transparent),transparent)}
-body.hasbg #app::after{display:block}
+/* 상단 14px 페이드(#app::after)는 v34에서 헤더 유리 블러(header::before)로 교체 — 상태 표시줄 구간도 사진이 그대로 지나간다 */
 /* 종이 카드: 사진은 원본 그대로, 콘텐츠 섹션에만 반투명 미색 종이 + 얇은 헤어라인 */
 body.hasbg[data-bg="card"] #view > .sec,
 body.hasbg[data-bg="card"] #view > .cols,
@@ -1016,7 +1026,7 @@ body.month #decoBar{position:relative}
 .tdclose{margin-left:auto;color:var(--sub);font-size:.74rem;font-weight:600;padding:8px 0 8px 8px}
 .tdbody{padding:0 var(--pad) 6px}
 .tdtitlerow{display:flex;align-items:flex-start;gap:10px;padding:6px 0 4px}
-.tcheck.big{width:26px;height:26px;border-radius:9px;font-size:12px;margin-top:1px}
+.tcheck.big{width:26px;height:26px;border-radius:50%;font-size:13px;margin-top:1px}
 .tdtitle{flex:1;min-width:0;font-size:1rem;font-weight:800;line-height:1.4;letter-spacing:-.02em;resize:none;border-bottom:1px solid #ECECEF;padding:2px 0 6px;min-height:34px;overflow:hidden}
 .tdsec{font-size:.68rem;font-weight:800;color:#8E8E94;letter-spacing:.02em;padding:12px 0 4px}
 .tdsec small{font-weight:600;color:#B4B4BA;margin-left:4px}
@@ -1064,13 +1074,14 @@ body[data-theme="neu"] .tpill{box-shadow:var(--neu-up-sm);border-color:transpare
 body[data-theme="neu"] .tpill.tmonth.on{box-shadow:var(--neu-in-sm);background:#111;color:#fff;border-color:#111}
 body[data-theme="neu"] .tcat-pill{box-shadow:var(--neu-up-sm);background:var(--paper)}
 body[data-theme="neu"] .tcat-plus{box-shadow:var(--neu-up-sm)}
-body[data-theme="neu"] .tcheck,body[data-theme="neu"] .tsub-check{box-shadow:var(--neu-in-sm)}
+body[data-theme="neu"] .tcheck:not(.on),body[data-theme="neu"] .tsub-check:not(.on){box-shadow:none;background:transparent}
 body[data-theme="neu"] .tcheck.on,body[data-theme="neu"] .tsub-check.on{box-shadow:none}
-body[data-theme="neu"] .tcday.sel .tcnum{box-shadow:inset 2px 2px 4px rgba(0,0,0,.30),inset -1px -1px 3px rgba(255,255,255,.22)}
+body[data-theme="neu"] .tcday.sel .tcnum:not(.fill){box-shadow:none}
+body[data-theme="neu"] .tcday.sel .tcnum.fill{box-shadow:0 0 0 2px var(--paper),0 0 0 4px #111}
 body[data-theme="neu"] .tdmemo,body[data-theme="neu"] .tdphoto img,body[data-theme="neu"] .tdphotoadd{box-shadow:var(--neu-in-sm);background:var(--paper)}
 body.hasbg .tpill{background:rgba(255,255,255,.72);box-shadow:none}
 body.hasbg .tcat-pill{background:rgba(255,255,255,.6)}
-body.hasbg[data-theme="neu"] .tpill,body.hasbg[data-theme="neu"] .tcat-pill,body.hasbg[data-theme="neu"] .tcheck,body.hasbg[data-theme="neu"] .tsub-check,body.hasbg[data-theme="neu"] .tcheck.on,body.hasbg[data-theme="neu"] .tsub-check.on,body.hasbg[data-theme="neu"] .tcday.sel .tcnum,body.hasbg[data-theme="neu"] .tcat-plus{box-shadow:none !important}
+body.hasbg[data-theme="neu"] .tpill,body.hasbg[data-theme="neu"] .tcat-pill,body.hasbg[data-theme="neu"] .tcheck,body.hasbg[data-theme="neu"] .tsub-check,body.hasbg[data-theme="neu"] .tcheck.on,body.hasbg[data-theme="neu"] .tsub-check.on,body.hasbg[data-theme="neu"] .tcat-plus{box-shadow:none !important}
 body.hasbg .tstrip,body.hasbg .tcats{background:rgba(252,251,249,var(--card-a,.78))}
 
 /* ===== v33: 화이트 플랫(#FCFBF9) 통일 · 할 일 입력칸 다듬기 · 배경 사진 맨 위까지 채움 ===== */

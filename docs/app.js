@@ -296,30 +296,55 @@ const tTitleText = () => {
   const y = cursor.getFullYear(), m = cursor.getMonth();
   return todoCalOpen ? `${y}년 ${m + 1}월` : `${y}년 ${m + 1}월 ${tWeekOfMonth(cursor)}주차`;
 };
-const TCLOVER = '<svg class="tclover" viewBox="0 0 32 32" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><circle cx="22" cy="10" r="7.2"/><circle cx="10" cy="22" r="7.2"/><circle cx="22" cy="22" r="7.2"/></svg>';
 const TCHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>';
-function tDayDot(k) {
-  if (plansOn(k).length) return '#e0645c';
-  return appleOn(k).some(e => !isHolidayCal(e.calendar_name)) ? '#e0645c' : '';
+/* v34: 날짜 숫자 자체가 도형이 된다. 완료된 할 일이 하나라도 있으면 그 카테고리 색으로 채워지고,
+   여러 카테고리를 완료한 날은 색이 자연스럽게 섞인 그라데이션으로 채워진다(투두메이트식). 0개면 빈 도형. */
+function tDayDoneColors(k) {
+  const out = [];
+  for (const t of (S.todos[k] || [])) {
+    if (!t || !t.done) continue;
+    const col = TONES[tCatOf(t).tone] || TONES[0];
+    if (!out.includes(col)) out.push(col);
+  }
+  return out;
 }
-function tDoneTone(list) {
-  const first = list.find(t => t && t.done);
-  const c = first ? (S.todoCats.find(x => x.id === catOf(first)) || S.todoCats[0]) : null;
-  const col = c ? (TONES[c.tone] || TONES[0]) : '#1E1E1E';
-  return toneLum(col) < 140 ? '#B9B9BF' : col; // 너무 어두운 톤은 부드러운 회색으로
+const tBatchInk = cols => (cols.reduce((s, c) => s + toneLum(c), 0) / cols.length < 145 ? '#ffffff' : '#1E1E1E');
+function tDateShape(cols) {
+  if (!cols.length) return { cls: 'tcnum', style: '' };
+  const ink = tBatchInk(cols);
+  if (cols.length === 1) return { cls: 'tcnum fill', style: `background:${cols[0]};color:${ink}` };
+  return { cls: 'tcnum fill mix', style: `background:linear-gradient(135deg,${cols.join(', ')});color:${ink}` };
+}
+/* v34: 빨간 점 대신 그날 일정 제목을 작은 글씨로 — 마스킹테이프 없이 일정 색 글자만(파스텔은 종이 위에서 읽히게 조금 진하게) */
+function tEventInk(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, bl = n & 255;
+  const lum = r * .299 + g * .587 + bl * .114;
+  if (lum <= 118) return hex;
+  const a = Math.min(.72, (lum - 118) / (lum - 24)), mix = v => Math.round(v * (1 - a) + 30 * a);
+  return `rgb(${mix(r)},${mix(g)},${mix(bl)})`;
+}
+function tDayEvents(k) {
+  const out = [];
+  for (const h of holidayOn(k)) out.push({ t: h.title || '공휴일', c: '#e2574c' });
+  for (const p of plansOn(k)) {
+    const ci = Math.max(0, Math.min(PLAN_EDGE.length - 1, +p.color || 0));
+    out.push({ t: p.title || '', c: tEventInk(PLAN_EDGE[ci] || PLAN_EDGE[0]) });
+  }
+  const names = appleCalNames();
+  for (const e of appleOn(k)) if (!isHolidayCal(e.calendar_name)) out.push({ t: e.title || '', c: tEventInk(appleCalColor(e.calendar_name, names)) });
+  return out;
 }
 function tDayCell(d, m, tk, sel) {
   const k = key(d), list = S.todos[k] || [];
-  const total = list.length, rem = list.filter(t => !t.done).length;
+  const total = list.length, doneN = list.filter(t => t && t.done).length, rem = total - doneN;
   const out = todoCalOpen && d.getMonth() !== m;
   const wd = d.getDay(), hol = holidayOn(k).length > 0;
-  let badge = `<span class="tbadge none" aria-hidden="true">${TCLOVER}<b></b></span>`;
-  if (total) {
-    if (rem) badge = `<span class="tbadge" aria-label="남은 할 일 ${rem}개">${TCLOVER}<b>${rem}</b></span>`;
-    else { const tc = tDoneTone(list); badge = `<span class="tbadge done" style="color:${tc}" aria-label="모두 완료">${TCLOVER}<b style="color:${toneInk(tc)}">✓</b></span>`; }
-  }
-  const dot = tDayDot(k);
-  return `<button class="tcday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${hol ? ' hol' : ''}" data-a="tDate" data-v="${k}" aria-label="${long(d)}${total ? `, 남은 할 일 ${rem}개` : ''}">${badge}<span class="tcnum">${d.getDate()}</span><i class="tev${dot ? '' : ' none'}"${dot ? ` style="background:${dot}"` : ''} aria-hidden="true"></i></button>`;
+  const shape = tDateShape(tDayDoneColors(k));
+  const evs = tDayEvents(k), shown = evs.slice(0, 2), rest = evs.length - shown.length;
+  const evHtml = shown.map(e => `<span class="tcev" style="color:${e.c}">${esc(e.t)}</span>`).join('') + (rest > 0 ? `<span class="tcev tcev-more">+${rest}</span>` : '');
+  const aria = `${long(d)}${total ? `, 할 일 ${doneN}/${total} 완료` : ''}${evs.length ? `, 일정 ${evs.length}개` : ''}`;
+  return `<button class="tcday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${hol ? ' hol' : ''}" data-a="tDate" data-v="${k}" aria-label="${aria}"><span class="${shape.cls}"${shape.style ? ` style="${shape.style}"` : ''}>${d.getDate()}</span>${evHtml ? `<span class="tcevs">${evHtml}</span>` : ''}</button>`;
 }
 function tCalendar() {
   const y = cursor.getFullYear(), m = cursor.getMonth();
@@ -1228,19 +1253,33 @@ async function applyFont() {
 /* ---------- 배경 ---------- */
 let bgUrl = null;
 let bgTintSeq = 0;
-/* 상단 상태 표시줄 색: 사진이 있으면 사진 맨 위 색에 베일을 섞어 theme-color·맨 위 배경과 상단 페이드에 입힌다 */
-function setChromeTint(rgb) {
-  const meta = document.querySelector('meta[name="theme-color"]');
-  const html = document.documentElement, body = document.body;
-  if (rgb) {
-    html.style.setProperty('--bg-top', `rgb(${rgb})`);
-    if (meta) meta.setAttribute('content', `rgb(${rgb})`);
-    html.style.backgroundColor = `rgb(${rgb})`; body.style.backgroundColor = `rgb(${rgb})`;
-  } else {
-    html.style.removeProperty('--bg-top');
-    if (meta) meta.setAttribute('content', '#FCFBF9');
-    html.style.backgroundColor = ''; body.style.backgroundColor = '';
-  }
+/* v34: 상태 표시줄까지 사진이 지나간다(apple-mobile-web-app-status-bar-style=black-translucent).
+   테마 색은 화이트 플랫 #FCFBF9 하나로 고정하고(사파리 탭 상단·실행 화면용), 상태 표시줄 구간은 사진 위 유리로 처리한다.
+   iOS 26.1 이전 홈 화면 웹앱은 상태 표시줄 뒤를 아무것도 칠해주지 않은 채 흰 시계만 띄우므로,
+   그때만 사진 맨 위가 밝으면 상태 표시줄 구간에 어두운 유리 틴트(--top-tint / --top-tint-a)를 깐다.
+   iOS 26.1+ 는 시스템이 직접 유리 스크림을 그리므로 겹쳐 깔지 않는다. */
+function iosVer() {
+  const m = String((navigator && navigator.userAgent) || '').match(/OS (\d+)[._](\d+)/);
+  return m ? [+m[1], +m[2]] : null;
+}
+function needsTopScrim() {
+  const nav = navigator || {};
+  const standalone = nav.standalone === true || (nav.standalone === undefined && !!(globalThis.matchMedia && globalThis.matchMedia('(display-mode: standalone)').matches));
+  const v = iosVer();
+  if (!standalone || !v) return false;
+  return v[0] < 26 || (v[0] === 26 && v[1] < 1);
+}
+function setChromeTint(top) {
+  const html = document.documentElement, meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', '#FCFBF9');
+  html.style.backgroundColor = ''; document.body.style.backgroundColor = '';
+  const on = !!(top && needsTopScrim());
+  html.classList.toggle('top-tint', on);
+  if (!on) { html.style.removeProperty('--top-tint'); html.style.removeProperty('--top-tint-a'); return; }
+  const [r, g, b] = top.rgb;
+  const a = Math.max(.14, Math.min(.62, .1 + (top.lum - 90) / 165 * .52));
+  html.style.setProperty('--top-tint', `${Math.round(r * .3)},${Math.round(g * .36)},${Math.round(b * .5)}`);
+  html.style.setProperty('--top-tint-a', a.toFixed(2));
 }
 async function sampleBgTop(url, veilA) {
   try {
@@ -1263,9 +1302,10 @@ async function sampleBgTop(url, veilA) {
     const d = x.getImageData(0, 0, 16, 1).data;
     let r = 0, g = 0, b = 0;
     for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-    const n = d.length / 4;
-    const mix = (v, p) => Math.round(v / n * (1 - veilA) + p * veilA);
-    return `${mix(r, 252)},${mix(g, 251)},${mix(b, 249)}`;
+    const n = d.length / 4, va = Math.max(0, Math.min(1, +veilA || 0));
+    const mix = (v, p) => Math.round(v / n * (1 - va) + p * va);
+    const rgb = [mix(r, 252), mix(g, 251), mix(b, 249)];
+    return { rgb, lum: rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114 };
   } catch { return null; }
 }
 const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
@@ -1283,7 +1323,7 @@ function paintBg() {
   const app = $('#app'), body = document.body, mode = bgModeOf(), alpha = bgAlphaOf();
   body.classList.toggle('hasbg', !!bgUrl);
   if (bgUrl) body.dataset.bg = mode; else delete body.dataset.bg;
-  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); bgTintSeq++; setChromeTint(''); return; }
+  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); bgTintSeq++; setChromeTint(null); return; }
   // card: 원본 그대로(베일 5%), blur: 블러+따뜻한 톤, full: 앱 종이색으로 고르게 덮기
   const veilA = mode === 'full' ? alpha / 100 : mode === 'blur' ? Math.min(.72, alpha / 100 * .58) : .05;
   const veil = `rgba(252,251,249,${veilA.toFixed(2)})`;
@@ -1293,7 +1333,7 @@ function paintBg() {
   app.style.setProperty('--card-a-soft', (alpha / 100 * .72).toFixed(2));
   app.style.setProperty('--card-blur', '8px');
   const seq = ++bgTintSeq;
-  sampleBgTop(bgUrl, veilA).then(rgb => { if (seq === bgTintSeq) setChromeTint(rgb || ''); });
+  sampleBgTop(bgUrl, veilA).then(top => { if (seq === bgTintSeq) setChromeTint(top || null); });
 }
 const bgModeOf = () => (['card', 'blur', 'full'].includes(S.bgMode) ? S.bgMode : 'card');
 const bgBlurOf = () => Math.max(0, Math.min(20, S.bgBlur != null && S.bgBlur !== '' && Number.isFinite(+S.bgBlur) ? +S.bgBlur : 8));
