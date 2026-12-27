@@ -614,9 +614,9 @@ body.hasbg #app > header > button.plus{padding:0;width:36px;font-size:1.35rem;fo
 body.hasbg #app > header #decoBtn:not(.on){background:rgba(252,251,249,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-color:rgba(255,255,255,.5);color:var(--ink);box-shadow:0 1px 3px rgba(30,30,30,.10)}
 body.hasbg #app > header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:none}
 body.hasbg .tcatAdd{background:rgba(252,251,249,var(--card-a-soft,.68));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:rgba(30,30,30,.16);color:var(--ink);font-weight:700}
-/* 상단 상태 표시줄 색을 사진 맨 위 색과 잇는 14px 페이드(사진이 있을 때만 JS가 색을 채움) */
-#topFade{position:fixed;left:0;right:0;top:0;max-width:520px;margin:0 auto;height:14px;z-index:4;pointer-events:none;background-color:var(--bg-top,#FCFBF9)}
-#topFade::after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,var(--bg-top,#FCFBF9),transparent)}
+/* 상단 상태 표시줄(사진 맨 위 색)과 사진을 부드럽게 잇는 14px 페이드 — 사진이 있을 때만 보인다 */
+#app::after{content:'';position:absolute;left:0;right:0;top:0;height:14px;z-index:0;pointer-events:none;display:none;background:linear-gradient(to bottom,var(--bg-top,transparent),transparent)}
+body.hasbg #app::after{display:block}
 /* 종이 카드: 사진은 원본 그대로, 콘텐츠 섹션에만 반투명 미색 종이 + 얇은 헤어라인 */
 body.hasbg[data-bg="card"] #view > .sec,
 body.hasbg[data-bg="card"] #view > .cols,

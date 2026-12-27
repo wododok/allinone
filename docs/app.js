@@ -1228,20 +1228,18 @@ async function applyFont() {
 /* ---------- 배경 ---------- */
 let bgUrl = null;
 let bgTintSeq = 0;
-/* 상단 상태 표시줄·맨 위 페이드 색: 사진이 있으면 사진 맨 위 색에 베일을 섞어 사진과 이어 붙인다 */
+/* 상단 상태 표시줄 색: 사진이 있으면 사진 맨 위 색에 베일을 섞어 theme-color·맨 위 배경과 상단 페이드에 입힌다 */
 function setChromeTint(rgb) {
   const meta = document.querySelector('meta[name="theme-color"]');
-  const html = document.documentElement, body = document.body, tf = $('#topFade');
+  const html = document.documentElement, body = document.body;
   if (rgb) {
     html.style.setProperty('--bg-top', `rgb(${rgb})`);
     if (meta) meta.setAttribute('content', `rgb(${rgb})`);
     html.style.backgroundColor = `rgb(${rgb})`; body.style.backgroundColor = `rgb(${rgb})`;
-    if (tf) tf.hidden = false;
   } else {
     html.style.removeProperty('--bg-top');
     if (meta) meta.setAttribute('content', '#FCFBF9');
     html.style.backgroundColor = ''; body.style.backgroundColor = '';
-    if (tf) tf.hidden = true;
   }
 }
 async function sampleBgTop(url, veilA) {
