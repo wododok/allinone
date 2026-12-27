@@ -2137,7 +2137,12 @@ const toData = b => new Promise(ok => { const r = new FileReader(); r.onload = (
 async function exportBackup() {
   const files = {};
   for (const k of [...new Set([...allStickers().map(s => 'img:' + s.id), ...photoKeys(), 'font', 'bg'])]) { const b = await DB.get(k); if (b) files[k] = await toData(b); }
-  const file = new File([JSON.stringify({app:'dot-diary', state:S, files})], `diary-${key(new Date())}.json`, {type:'application/json'});
+  // v39: Supabase 설정(URL·Publishable Key·sync_key)도 백업에 함께 담는다 — 홈 화면 아이콘을 다시 추가하거나 백업을 복원해도 세 값을 다시 붙여넣지 않게.
+  // 값은 이 기기 localStorage에서만 읽어 오고 저장소에는 들어가지 않는다. 셋 다 비어 있으면 항목을 넣지 않는다.
+  const cfg = sbCfg();
+  const out = { app: 'dot-diary', state: S, files };
+  if (cfg.url || cfg.key || cfg.token) out.appleCfg = { url: cfg.url || '', key: cfg.key || '', token: cfg.token || '' };
+  const file = new File([JSON.stringify(out)], `diary-${key(new Date())}.json`, {type:'application/json'});
   if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
 }
@@ -2198,8 +2203,16 @@ async function importBackup(file) {
     // 이전 배경의 하단 띠(--bg-bot)·상단 틴트(--top-tint)가 남지 않게 지우고 새 배경으로 다시 샘플링한다.
     setBottomTint(null); setChromeTint(null);
     await applyFont(); await applyBg(); applyTheme(); closeSheet(); render();
+    // v39: 백업에 담긴 Supabase 설정(appleCfg)이 있으면 되살린다 — 없으면 기존 sbCfg()는 절대 건드리지 않는다.
+    const ac = (data.appleCfg && typeof data.appleCfg === 'object') ? { url: String(data.appleCfg.url || '').trim(), key: String(data.appleCfg.key || '').trim(), token: String(data.appleCfg.token || '').trim() } : null;
+    const restoreCfg = !!(ac && (ac.url || ac.key || ac.token));
+    if (restoreCfg) { sbSaveCfg({ ...sbCfg(), url: ac.url, key: ac.key, token: ac.token }); lastAutoSync = 0; lastQeSync = 0; } // 30초 쿨다운을 풀어 복원 직후 바로 다시 불러오게
     reflowShortViewport(); // html.vshort를 다시 잰다 — 백업 직후 v35처럼 아래 여백이 벌어지던 문제 방지
     scheduleTodoPush(); // 복원된 오늘의 할 일을 위젯 스냅샷에도 바로 올린다 (save()에서 이미 예약됐어도 안전)
+    if (restoreCfg) { // 복원한 설정으로 애플 캘린더·뒷면탭 지출을 조용히 곧바로 다시 불러온다
+      await appleSync({ silent: true });
+      await quickExpenseSync();
+    }
   } catch { alert('백업 파일을 읽지 못했어요.'); }
 }
 
