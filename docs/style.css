@@ -93,7 +93,7 @@ body.month #view{height:100%;display:flex;flex-direction:column}
 .habit p,.row small{font-size:.75rem;color:var(--sub)}
 .row small{display:block}
 .badge{color:var(--sub);font-size:.75rem;font-weight:400;white-space:nowrap}
-textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-height:1.4}
+textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-height:1}
 .sheetpad{padding-inline:var(--pad)}
 /* 일기 스택 */
 .stack{padding-bottom:10px}
@@ -102,7 +102,7 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .entry .date b{display:block;font-size:1.4rem;font-weight:900;line-height:1.1;letter-spacing:-.04em}
 .entry .date small{font-size:.68rem;color:var(--sub);letter-spacing:.02em}
 .entry .text{flex:1;min-width:0;padding:15px 0 14px 8px;text-align:left;display:block}
-.entry .text span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.4}
+.entry .text span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1}
 .entry.empty{align-items:center;min-height:38px}
 .entry.empty .stamp{width:48px;flex:none;padding:0;display:block;text-align:left;font-size:.72rem;font-weight:500;color:var(--sub);letter-spacing:.04em;line-height:1;white-space:nowrap}
 .entry.empty .stamp small{font-size:.68rem;margin-left:3px;color:var(--sub)}
@@ -110,7 +110,7 @@ textarea.diary{display:block;width:100%;min-height:96px;resize:vertical;line-hei
 .entry.open .grow{flex:1;min-width:0;padding:14px 0 6px 8px}
 /* 하루 일기 전체 화면 */
 .daypage{padding-top:8px;display:flex}
-.diary.full{flex:1;display:block;width:100%;min-height:calc(100dvh - 230px);resize:none;line-height:1.4;font-size:1.04rem;padding:0}
+.diary.full{flex:1;display:block;width:100%;min-height:calc(100dvh - 230px);resize:none;line-height:1;font-size:1.04rem;padding:0}
 .money{text-align:right;font-variant-numeric:tabular-nums}
 .expense{display:flex;flex-wrap:wrap;gap:8px 12px;padding:8px 0}
 .expense input,.expense select{border-bottom:1px solid var(--line);height:32px}
