@@ -57,7 +57,7 @@ main::-webkit-scrollbar{display:none}
 .full .day .hday,.full .day.has-hol .hday{font-size:.72rem}
 .title .hday,.topbar .tb small .hday{margin-left:5px;font-size:.68rem}
 .more{font-size:.55rem;color:var(--sub);padding-left:7px;line-height:10px}
-.compact .day{height:72px}
+.compact .day{height:66px}
 body.month #page{height:100%;padding-bottom:0}
 body.month #view{height:100%;display:flex;flex-direction:column}
 .sec.full{flex:1;display:flex;flex-direction:column;padding-bottom:0}
@@ -993,7 +993,7 @@ body.home #view > .sec,
 body.home #view > .hswipe{box-sizing:border-box;margin:6px 12px 0;border:1px solid transparent;border-radius:18px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.home #view > .sec{padding:9px 14px 6px}
 body.home #view > .sec:first-child{margin-top:5px}
-body.home #view > .sec.compact{padding:9px 14px 4px}
+body.home #view > .sec.compact{padding:8px 14px 3px}
 body.home #view > .hswipe{--hpad:12px;--hgap:16px;padding:8px var(--hpad) 2px}
 body.home #view > .hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);margin:0;padding:7px 0 2px;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 /* 표면 1: 소프트 뉴모피즘(배경 사진 없음) */
@@ -1098,6 +1098,10 @@ html.hasbg,html.hasbg body{background-color:var(--bg-bot,#FCFBF9)}
 html.vshort body.home #page{padding-bottom:3px}
 /* 홈 카드 안쪽 세로 여백을 조금 더 조여 — 아이폰 안전 영역(위 45–62px·아래 34px)이 있어도 가계부 입력칸까지 한 화면에 들어오게 */
 body.home #view .head{padding-bottom:5px;margin-bottom:4px}
+body.home .compact .dow{padding:2px 0 6px}
+body.home .compact .evlanes{top:22px;grid-auto-rows:14px;row-gap:1px}
+body.home .compact .ev{height:14px;line-height:14px}
+body.home .compact .evlanes .more{line-height:14px}
 body.home #hswipe .row{min-height:32px;padding:2px 0}
 body.home #hswipe .add{min-height:32px}
 body.home #view textarea.diary{min-height:76px}
