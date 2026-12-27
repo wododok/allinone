@@ -1344,14 +1344,39 @@ function setBottomTint(bot) {
   if (!bot || !bot.rgb) { html.style.removeProperty('--bg-bot'); return; }
   html.style.setProperty('--bg-bot', `rgb(${bot.rgb.join(',')})`);
 }
-/* v35: 레이아웃 뷰포트가 화면 아래(홈 인디케이터 구간)를 빼고 짧게 잡히는 iOS 홈 화면 웹앱인지(html.vshort).
-   그때는 홈 아래 안전 영역 여백을 한 번 더 주면 빈 자리가 생기므로 padding-bottom을 3px로 줄인다. */
+/* v36: 레이아웃 뷰포트가 화면 맨 아래 띠(OS가 html/body 배경으로 칠하는 구간)만큼 짧게 잡히는 iOS 홈 화면 웹앱인지(html.vshort).
+   iOS 26 홈 화면 웹앱(black-translucent)은 레이아웃 뷰포트를 화면 위쪽 안전 영역 높이(≈47px)만큼 짧게 잡고 그 아래를 띠로 채운다.
+   그때 홈 아래 안전 영역 여백(env(safe-area-inset-bottom)≈34px)을 한 번 더 주면 가계부 밑에 빈 자리가 생기므로 padding-bottom을 3px로 줄인다.
+   판별: standalone(홈 화면 웹앱)이고 '화면 전체 높이 − innerHeight'가 20~140px.
+   화면 전체 높이는 100vh 프로브와 screen.height 둘 다에서 읽어 큰 값을 쓴다 — iOS 버전에 따라 screen.height가 짧게(innerHeight와 같게) 보고되면 v35 판별이 빠지기 때문. */
+let vhProbe = null;
+function vhProbeHeight() {
+  if (!vhProbe) {
+    if (!document.body) return 0;
+    vhProbe = document.createElement('div');
+    vhProbe.setAttribute('aria-hidden', 'true');
+    vhProbe.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:100vh;visibility:hidden;pointer-events:none';
+    document.body.appendChild(vhProbe);
+  }
+  const r = vhProbe.getBoundingClientRect ? vhProbe.getBoundingClientRect() : null;
+  return (r && r.height) || vhProbe.offsetHeight || 0;
+}
+function isStandaloneApp() {
+  const nav = navigator || {};
+  if (nav.standalone === true) return true;
+  if (nav.standalone === false) return false;
+  const mm = globalThis.matchMedia;
+  return !!(mm && (mm('(display-mode: standalone)').matches || mm('(display-mode: fullscreen)').matches));
+}
 function markShortViewport() {
-  const nav = navigator || {}, html = document.documentElement;
-  const standalone = nav.standalone === true || (nav.standalone === undefined && !!(globalThis.matchMedia && globalThis.matchMedia('(display-mode: standalone)').matches));
-  const scr = globalThis.screen && globalThis.screen.height ? globalThis.screen.height : 0;
-  const miss = scr - (+(globalThis.innerHeight || 0));
-  html.classList.toggle('vshort', !!(standalone && miss >= 20 && miss <= 140));
+  const html = document.documentElement;
+  let on = false;
+  if (isStandaloneApp()) {
+    const scr = globalThis.screen && globalThis.screen.height ? globalThis.screen.height : 0;
+    const miss = Math.max(vhProbeHeight(), scr) - (+(globalThis.innerHeight || 0));
+    on = miss >= 20 && miss <= 140;
+  }
+  html.classList.toggle('vshort', on);
 }
 const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
 function applyTheme() {
@@ -2839,6 +2864,7 @@ $('#fFont').onchange = async e => {
   refresh();
 };
 addEventListener('resize', () => { markShortViewport(); curList().forEach(place); });
+if (globalThis.visualViewport && globalThis.visualViewport.addEventListener) globalThis.visualViewport.addEventListener('resize', () => markShortViewport());
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
@@ -2861,6 +2887,8 @@ document.addEventListener('visibilitychange', () => {
   try { S = migrate(await DB.get('state')); }
   catch { $('#view').textContent = '저장소를 열지 못했어요. 앱을 완전히 닫았다가 다시 열어 주세요.'; return; }
   await applyFont(); await applyBg(); applyTheme(); markShortViewport(); render();
+  // iOS 홈 화면 웹앱은 첫 레이아웃 뒤에 뷰포트 높이가 늦게 바뀐다(짧게 줄거나 화면 끝까지 늘어난다) → 한 번 더 확인
+  [250, 900, 1800].forEach(ms => setTimeout(markShortViewport, ms));
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   // 첫 화면을 그린 뒤 조용히 애플 캘린더를 다시 불러온다 — 화면 그리기를 막지 않도록 다음 틱에
