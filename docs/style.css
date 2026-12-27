@@ -7,7 +7,7 @@ button{cursor:pointer}
 input,textarea,select{-webkit-appearance:none;appearance:none;min-width:0}
 /* v41: 입력칸 포커스 때 브라우저·iOS Safari가 그리는 파란 네모(포커스 링) 제거 — 모노톤 잉크 커서·선택색만 남긴다 */
 input:focus,textarea:focus,select:focus,[contenteditable]:focus,
-input:focus-visible,textarea:focus-visible,select:focus-visible,[contenteditable]:focus-visible{outline:none !important}
+input:focus-visible,textarea:focus-visible,select:focus-visible,[contenteditable]:focus-visible{outline:0 !important}
 input,textarea,select,[contenteditable]{-webkit-tap-highlight-color:transparent;caret-color:var(--ink)}
 ::selection{background:rgba(30,30,30,.14);color:inherit}
 ::placeholder{color:var(--faint)}
