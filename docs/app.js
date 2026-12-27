@@ -13,10 +13,10 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
+const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
-let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null;
+let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null, photoTarget = null;
 let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projQuickAdd = true;
 const urls = {};
 const save = () => DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.'));
@@ -218,8 +218,10 @@ function hCellParts(h, d, tK, startK) {
   if (isToday) cls.push('today');
   if (mk === 1) cls.push('on'); else if (mk === 2) cls.push('part'); else if (mk === 3) cls.push('skip');
   else if (!isFuture && off) cls.push('off');
-  const hasNote = !!(note && (note.memo || note.val != null));
+  const hasNote = !!(note && (note.memo || note.val != null || note.photoId));
+  const photoId = note && note.photoId ? String(note.photoId) : '';
   if (hasNote) cls.push('hasnote');
+  if (photoId) cls.push('hasphoto');
   let body = '';
   if (mk === 1 || mk === 2) body = `<span class="he">${esc(emojiOf(h))}</span>`;
   else if (mk === 3) body = '<span class="hx">×</span>';
@@ -227,15 +229,16 @@ function hCellParts(h, d, tK, startK) {
   const attrs = isFuture ? '' : ` data-h="${esc(h.id)}" data-d="${k}" data-lp="1"`;
   const nd = hasNote ? '<i class="hndot"></i>' : '';
   const aria = `${d.getMonth() + 1}월 ${d.getDate()}일 ${h.name} ${mk === 1 ? '달성' : '미달성'}`;
-  return {k, cls, body, attrs, nd, aria};
+  const ph = photoId ? `<span class="hmini hcellstamp" data-a="hStamp" data-h="${esc(h.id)}" data-d="${k}" aria-label="사진 인증 보기"><img data-photo="${esc(photoId)}" alt=""></span>` : '';
+  return {k, cls, body, attrs, nd, aria, ph};
 }
 function hCellMonth(h, d, tK, startK) {
   const p = hCellParts(h, d, tK, startK);
-  return `<button class="${p.cls.join(' ')}"${p.attrs} aria-label="${esc(p.aria)}"><i class="hn">${d.getDate()}</i>${p.body}${p.nd}</button>`;
+  return `<button class="${p.cls.join(' ')}"${p.attrs} aria-label="${esc(p.aria)}"><i class="hn">${d.getDate()}</i>${p.body}${p.nd}${p.ph}</button>`;
 }
 function hCellWeek(h, d, tK, startK) {
   const p = hCellParts(h, d, tK, startK);
-  return `<button class="${p.cls.join(' ')} wk"${p.attrs} aria-label="${esc(p.aria)}"><i class="hwkd">${DOW[d.getDay()]}</i><i class="hn">${d.getDate()}</i>${p.body}${p.nd}</button>`;
+  return `<button class="${p.cls.join(' ')} wk"${p.attrs} aria-label="${esc(p.aria)}"><i class="hwkd">${DOW[d.getDay()]}</i><i class="hn">${d.getDate()}</i>${p.body}${p.nd}${p.ph}</button>`;
 }
 function hMonthGrid(h, y, m) {
   const first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
@@ -262,7 +265,7 @@ function habitsSmall(k) {
 }
 function habitCard(h, y, m, wv, anchor) {
   const s = habitMonth(h, y, m), st = streakInfo(h), unit = esc(h.unit || '');
-  const noteList = Object.entries(h.notes || {}).filter(([, v]) => v && (v.memo || v.val != null)).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 2);
+  const noteList = Object.entries(h.notes || {}).filter(([, v]) => v && (v.memo || v.val != null || v.photoId)).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 2);
   return `<article class="hcard${s.pct >= 100 ? ' full' : ''}">
     <div class="hct">
       <span class="hcu">${esc(emojiOf(h))}</span>
@@ -276,54 +279,108 @@ function habitCard(h, y, m, wv, anchor) {
     </div>
     <div class="mbar"><i style="width:${s.pct}%"></i></div>
     ${wv === 'week' ? hWeekGrid(h, anchor) : hMonthGrid(h, y, m)}
-    ${noteList.length ? `<div class="hlog">${noteList.map(([k, v]) => `<span><b>${Number(k.slice(5, 7))}.${k.slice(8, 10)}</b>${v.val != null ? `${esc(String(v.val))}${unit}` : ''}${v.val != null && v.memo ? ' · ' : ''}${v.memo ? esc(v.memo) : ''}</span>`).join('')}</div>` : ''}
+    ${noteList.length ? `<div class="hlog">${noteList.map(([k, v]) => `<span>${v.photoId ? `<button type="button" class="hmini hlogstamp" data-a="hStamp" data-h="${esc(h.id)}" data-d="${k}" aria-label="${Number(k.slice(5, 7))}.${k.slice(8, 10)} 사진 인증 보기"><img data-photo="${esc(v.photoId)}" alt=""></button>` : ''}<b>${Number(k.slice(5, 7))}.${k.slice(8, 10)}</b>${v.val != null ? `${esc(String(v.val))}${unit}` : ''}${v.val != null && v.memo ? ' · ' : ''}${v.memo ? esc(v.memo) : ''}</span>`).join('')}</div>` : ''}
   </article>`;
 }
 
 /* ---------- 투두(투두메이트 스타일) 헬퍼 ---------- */
-// 주간 스트립과 월간 캘린더는 하나의 그리드다. 접으면 선택한 날짜가 속한 주(월~일) 한 줄만 남고,
-// 펼치면 같은 줄이 제자리에서 그 달 전체(4~6주)로 자란다. (tcw 행을 0fr↔1fr로 전환)
-const TCAL_DOW = ['월','화','수','목','금','토','일'];
+// 주간 스트립과 월간 캘린더는 하나의 그리드다. 일요일 시작(일~토) 한 주가 접힌 상태이고,
+// '월' 버튼으로 펼치면 같은 줄이 제자리에서 그 달 전체(4~6주)로 자란다. (tcw 행을 0fr↔1fr로 전환)
+const TCAL_DOW = ['일','월','화','수','목','금','토'];
+const tSunWeek = d => add(d, -d.getDay()); // 일요일 시작
+const tWeekOfMonth = d => Math.floor((d.getDate() - 1 + new Date(d.getFullYear(), d.getMonth(), 1).getDay()) / 7) + 1;
 const tCalRowsTpl = (weeks, selRow, open) => Array.from({length: weeks}, (_, w) => (open || w === selRow) ? '1fr' : '0fr').join(' ');
+const toneLum = c => { const n = parseInt(String(c).replace('#', ''), 16); return ((n >> 16) & 255) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114; };
+const toneInk = c => toneLum(c) < 140 ? '#ffffff' : '#1E1E1E';
+const tTitleText = () => {
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  return todoCalOpen ? `${y}년 ${m + 1}월` : `${y}년 ${m + 1}월 ${tWeekOfMonth(cursor)}주차`;
+};
+const TCLOVER = '<svg class="tclover" viewBox="0 0 32 32" aria-hidden="true"><circle cx="10" cy="10" r="7.2"/><circle cx="22" cy="10" r="7.2"/><circle cx="10" cy="22" r="7.2"/><circle cx="22" cy="22" r="7.2"/></svg>';
+const TCHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>';
+function tDayDot(k) {
+  if (plansOn(k).length) return '#e0645c';
+  return appleOn(k).some(e => !isHolidayCal(e.calendar_name)) ? '#e0645c' : '';
+}
+function tDoneTone(list) {
+  const first = list.find(t => t && t.done);
+  const c = first ? (S.todoCats.find(x => x.id === catOf(first)) || S.todoCats[0]) : null;
+  const col = c ? (TONES[c.tone] || TONES[0]) : '#1E1E1E';
+  return toneLum(col) < 140 ? '#B9B9BF' : col; // 너무 어두운 톤은 부드러운 회색으로
+}
+function tDayCell(d, m, tk, sel) {
+  const k = key(d), list = S.todos[k] || [];
+  const total = list.length, rem = list.filter(t => !t.done).length;
+  const out = todoCalOpen && d.getMonth() !== m;
+  const wd = d.getDay(), hol = holidayOn(k).length > 0;
+  let badge = `<span class="tbadge none" aria-hidden="true">${TCLOVER}<b></b></span>`;
+  if (total) {
+    if (rem) badge = `<span class="tbadge" aria-label="남은 할 일 ${rem}개">${TCLOVER}<b>${rem}</b></span>`;
+    else { const tc = tDoneTone(list); badge = `<span class="tbadge done" style="color:${tc}" aria-label="모두 완료">${TCLOVER}<b style="color:${toneInk(tc)}">✓</b></span>`; }
+  }
+  const dot = tDayDot(k);
+  return `<button class="tcday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${hol ? ' hol' : ''}" data-a="tDate" data-v="${k}" aria-label="${long(d)}${total ? `, 남은 할 일 ${rem}개` : ''}">${badge}<span class="tcnum">${d.getDate()}</span><i class="tev${dot ? '' : ' none'}"${dot ? ` style="background:${dot}"` : ''} aria-hidden="true"></i></button>`;
+}
 function tCalendar() {
   const y = cursor.getFullYear(), m = cursor.getMonth();
   const first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
-  const start = weekStart(first), weeks = Math.ceil(((first.getDay() + 6) % 7 + last.getDate()) / 7);
-  const tk = key(new Date()), sel = key(cursor), sws = key(weekStart(cursor));
+  const start = tSunWeek(first), weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+  const tk = key(new Date()), sel = key(cursor), sws = key(tSunWeek(cursor));
   let selRow = 0;
   for (let w = 0; w < weeks; w++) if (key(add(start, w * 7)) === sws) selRow = w;
   let rows = '';
   for (let w = 0; w < weeks; w++) {
     let cells = '';
-    for (let i = 0; i < 7; i++) {
-      const d = add(start, w * 7 + i), k = key(d), inM = d.getMonth() === m;
-      const list = S.todos[k] || [], rem = list.filter(t => !t.done).length;
-      cells += `<button class="tcday${inM ? '' : ' out'}${k === sel ? ' sel' : ''}${inM && k === tk ? ' today' : ''}" data-a="tDate" data-v="${k}" aria-label="${long(d)}"><b>${d.getDate()}${list.length ? `<i class="${rem ? 'tleft' : 'tdone'}" aria-hidden="true">${rem || '✓'}</i>` : ''}</b></button>`;
-    }
+    for (let i = 0; i < 7; i++) cells += tDayCell(add(start, w * 7 + i), m, tk, sel);
     const fold = !todoCalOpen && w !== selRow;
     rows += `<div class="tcw${w === selRow ? ' cur' : ''}"${fold ? ' style="opacity:0" inert aria-hidden="true"' : ''}><div class="tcdays">${cells}</div></div>`;
   }
   return `<div class="tcal${todoCalOpen ? ' open' : ''}">
-    <div class="tcdow">${TCAL_DOW.map(w => `<span>${w}</span>`).join('')}</div>
+    <div class="tcdow">${TCAL_DOW.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
     <div class="tcweeks" data-rows="${weeks}" data-sel="${selRow}" style="grid-template-rows:${tCalRowsTpl(weeks, selRow, todoCalOpen)}">${rows}</div>
   </div>`;
 }
+const tStrip = () => `<section class="tstrip">
+    <div class="tbar"><b class="ttitle" id="tTitle">${tTitleText()}</b>
+      <div class="tbar-r"><button type="button" class="tpill tmonth${todoCalOpen ? ' on' : ''}" data-a="tCal" aria-expanded="${todoCalOpen}" aria-label="월간 보기 전환">월</button><button type="button" class="tpill tnav" data-a="tNav" data-v="-1" aria-label="${todoCalOpen ? '이전 달' : '이전 주'}">‹</button><button type="button" class="tpill tnav" data-a="tNav" data-v="1" aria-label="${todoCalOpen ? '다음 달' : '다음 주'}">›</button></div>
+    </div>
+    ${tCalendar()}
+  </section>`;
 const catOf = t => (t.cat && S.todoCats.some(c => c.id === t.cat)) ? t.cat : S.todoCats[0].id;
+const tCatOf = t => S.todoCats.find(c => c.id === catOf(t)) || S.todoCats[0];
+const tToneOf = t => { const c = tCatOf(t); return TONES[c.tone] || TONES[0]; };
+const tSubs = t => (t && Array.isArray(t.subtasks) ? t.subtasks : []);
 function todoRow(t, k) {
-  return `<div class="trow${t.done ? ' done' : ''}"><button class="tcheck${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">✓</button><span class="tgrow">${esc(t.t)}</span><button class="tmore" data-a="tMenu" data-d="${k}" data-v="${esc(t.id)}" aria-label="더보기">⋯</button></div>`;
+  const tone = tToneOf(t), ink = toneInk(tone), subs = tSubs(t);
+  const memo = String(t.memo || '').trim();
+  const memoSnip = memo ? memo.split(/\r?\n/)[0] : '';
+  const pid = t.photoId ? String(t.photoId) : '';
+  return `<div class="trow${t.done ? ' done' : ''}">
+    <button type="button" class="tcheck${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} ${t.done ? '완료 취소' : '완료'}"${t.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button>
+    <div class="tmain">
+      <button type="button" class="tgrow" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히"><span class="tgtext"><span class="tt">${esc(t.t)}</span>${memoSnip ? `<small class="tmemo">${esc(memoSnip)}</small>` : ''}</span>${pid ? `<img class="tthumb" data-photo="${esc(pid)}" alt="사진 인증">` : ''}</button>
+      ${subs.length ? `<div class="tsubs">${subs.map(s => `<div class="tsub${s.done ? ' on' : ''}"><button type="button" class="tsub-check${s.done ? ' on' : ''}" data-a="tSubToggle" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}"${s.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button><span class="tsub-text">${esc(s.text)}</span></div>`).join('')}</div>` : ''}
+    </div>
+    <button type="button" class="tmore" data-a="tMenu" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 더보기">⋯</button>
+  </div>`;
 }
 function todoCatHtml(c, k) {
   const items = (S.todos[k] || []).filter(t => catOf(t) === c.id);
   const shown = todoFilter === 'left' ? items.filter(t => !t.done) : items;
-  const done = items.filter(t => t.done).length;
   const open = todoAddCat === c.id;
-  return `<section class="tcat">
-    <div class="tcat-head"><i class="cdot" style="background:${TONES[c.tone] || TONES[0]}"></i><b>${esc(c.name)}</b><small>${done}/${items.length}</small>
-      <button class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
-      <button class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button></div>
-    ${open ? `<form class="tadd" data-f="todoAdd" data-c="${esc(c.id)}" data-d="${k}"><input name="t" id="taddInput" placeholder="${esc(c.name)}에 할 일 추가" autocomplete="off" enterkeyhint="done"><button class="tadd-go" type="submit">추가</button><button class="tadd-x" type="button" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="닫기">×</button></form>` : ''}
-    ${shown.map(t => todoRow(t, k)).join('')}
-    ${!items.length && !open && todoFilter === 'all' ? '<div class="tempty-row">＋ 로 할 일을 추가해 보세요</div>' : ''}
+  const col = !!(S.todoCollapsed && S.todoCollapsed[c.id]);
+  const tone = TONES[c.tone] || TONES[0];
+  return `<section class="tcat${col ? ' col' : ''}" data-c="${esc(c.id)}">
+    <div class="tcat-head">
+      <div class="tcat-pill"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b><button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button></div>
+      <button type="button" class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
+      <button type="button" class="tcat-toggle" data-a="tCatToggle" data-v="${esc(c.id)}" aria-expanded="${!col}" aria-label="${esc(c.name)} ${col ? '펼치기' : '접기'}">${TCHEV}</button>
+    </div>
+    <div class="tcat-body"><div class="tcat-in">
+      ${open ? `<form class="tadd" data-f="todoAdd" data-c="${esc(c.id)}" data-d="${k}"><input name="t" id="taddInput" placeholder="${esc(c.name)}에 할 일 추가" autocomplete="off" enterkeyhint="done"><button class="tadd-go" type="submit">추가</button><button class="tadd-x" type="button" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="닫기">×</button></form>` : ''}
+      ${shown.map(t => todoRow(t, k)).join('')}
+      ${!items.length && !open && todoFilter === 'all' ? '<div class="tempty-row">＋ 로 할 일을 추가해 보세요</div>' : ''}
+    </div></div>
   </section>`;
 }
 
@@ -1009,20 +1066,9 @@ const views = {
     return topbar(`${EN[m]}' ${y}`, cnt ? `${cnt}일 기록` : '') + `<section class="sec full">${calendar(weekStart(first), weeks, m, weeks > 5 ? 3 : 4)}</section>`;
   },
   todo() {
-    const k = key(cursor), d = cursor, y = d.getFullYear(), m = d.getMonth();
-    const list = S.todos[k] || [], doneN = list.filter(t => t.done).length, pct = list.length ? Math.round(doneN / list.length * 100) : 0;
-    return topbar('to do', `${m + 1}월 ${d.getDate()}일`, false)
-      + `<section class="tstrip">
-          <div class="tbar"><b>${y}년 ${m + 1}월</b><div class="tbar-r"><button data-a="tNav" data-v="-1" aria-label="${todoCalOpen ? '이전 달' : '이전 주'}">‹</button><button class="ttoday" data-a="tToday">오늘</button><button data-a="tNav" data-v="1" aria-label="${todoCalOpen ? '다음 달' : '다음 주'}">›</button></div></div>
-          ${tCalendar()}
-          <button class="tcalbtn" data-a="tCal" aria-expanded="${todoCalOpen}">${todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'}</button>
-        </section>
-        <section class="tprog">
-          <div class="tprog-t"><b>${doneN} / ${list.length} 완료</b><span>${m + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})</span></div>
-          <div class="mbar"><i style="width:${pct}%"></i></div>
-          <div class="tfilter"><button class="${todoFilter === 'all' ? 'on' : ''}" data-a="tFilter" data-v="all">전체 ${list.length}</button><button class="${todoFilter === 'left' ? 'on' : ''}" data-a="tFilter" data-v="left">미완료 ${list.length - doneN}</button></div>
-        </section>
-        <div class="tcats">${S.todoCats.map(c => todoCatHtml(c, k)).join('')}</div>
+    const k = key(cursor);
+    return tStrip()
+      + `<div class="tcats">${S.todoCats.map(c => todoCatHtml(c, k)).join('')}</div>
         <button class="tcatAdd" data-a="tCatAdd">＋ 새 카테고리</button>`;
   },
   habit() {
@@ -1104,21 +1150,23 @@ function render() {
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
   document.body.classList.toggle('home', tab === 'home');
+  document.body.classList.toggle('todo', tab === 'todo');
   $('#decoBtn').hidden = false;
   $('#decoBtn').classList.toggle('on', deco);
   $('#decoBtn').setAttribute('aria-pressed', deco ? 'true' : 'false');
   shownDay = key(new Date());
   v.innerHTML = views[tab]();
   drawStickers();
+  hydratePhotos();
   const hrow = document.getElementById('hswipe');
   if (hrow && hrow.addEventListener) hrow.addEventListener('scroll', placeRowStickers, {passive: true});
 }
 
 /* ---------- 시트 ---------- */
 let sheet = null;
-function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); }
-function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; }
-function refresh() { render(); if (sheet) $('#panel').innerHTML = sheet(); }
+function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); hydratePhotos(); }
+function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; photoTarget = null; }
+function refresh() { render(); if (sheet) { $('#panel').innerHTML = sheet(); hydratePhotos(); } }
 
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
@@ -1369,12 +1417,19 @@ function hmemoSheet() {
   const k = memoDraft.k, d = date(k), n = (h.notes || {})[k] || {};
   const hasTarget = h.target != null && h.target !== '';
   const done = (((h.marks || {})[k]) || 0) === 1;
+  const memoVal = memoDraft.memo != null ? memoDraft.memo : (n.memo || '');
+  const pid = memoDraft.photoId != null ? memoDraft.photoId : (n.photoId || '');
   return `${title(`${d.getMonth() + 1}.${pad(d.getDate())} (${DOW[d.getDay()]}) · ${esc(emojiOf(h))} ${esc(h.name)}`, '<button data-a="close">닫기</button>')}
   <form class="hmf" data-f="hmemo" data-h="${esc(h.id)}" data-d="${k}">
     ${hasTarget ? `<div class="hmstep"><span class="hml">오늘 한 양</span><div class="hms"><button type="button" data-a="hStep" data-v="-1" aria-label="줄이기">−</button><b><span id="hmVal">${memoDraft.val}</span><small>${esc(h.unit || '')}</small></b><button type="button" data-a="hStep" data-v="1" aria-label="늘리기">＋</button></div><button type="button" class="hmgoal" data-a="hStep" data-v="goal">목표 ${h.target}${esc(h.unit || '')} 채우기</button><input type="hidden" name="val" id="hmValInput" value="${memoDraft.val}"></div>` : '<input type="hidden" name="val" id="hmValInput" value="">'}
-    <input class="hmemo" name="memo" placeholder="${esc(h.hint || '짧은 메모 (예: 5컵, 30분 러닝)')}" value="${esc(n.memo || '')}" autocomplete="off" enterkeyhint="done">
-    <div class="hmbtns"><button class="ok" type="submit">${done ? '저장' : '기록하고 달성'}</button>${n.memo || n.val != null ? `<button type="button" class="del" data-a="hNoteDel" data-h="${esc(h.id)}" data-d="${k}">기록 지우기</button>` : ''}</div>
-    <p class="hmtip">짧게 눌러 완료 · 꾹 눌러 수치와 메모 기록</p>
+    <input class="hmemo" name="memo" placeholder="${esc(h.hint || '짧은 메모 (예: 5컵, 30분 러닝)')}" value="${esc(memoVal)}" autocomplete="off" enterkeyhint="done">
+    <div class="hphotos">
+      ${pid
+        ? `${stampHtml(pid, k)}<div class="hphoto-btns"><button type="button" data-a="hPhotoPick" data-h="${esc(h.id)}" data-d="${k}">사진 바꾸기</button><button type="button" class="danger" data-a="hPhotoDel" data-h="${esc(h.id)}" data-d="${k}">사진 지우기</button></div>`
+        : `<button type="button" class="hphotoadd" data-a="hPhotoPick" data-h="${esc(h.id)}" data-d="${k}">📷 사진 인증 우표 붙이기</button>`}
+    </div>
+    <div class="hmbtns"><button class="ok" type="submit">${done ? '저장' : '기록하고 달성'}</button>${n.memo || n.val != null || n.photoId ? `<button type="button" class="del" data-a="hNoteDel" data-h="${esc(h.id)}" data-d="${k}">기록 지우기</button>` : ''}</div>
+    <p class="hmtip">짧게 눌러 완료 · 꾹 눌러 수치·메모·사진 인증</p>
   </form>`;
 }
 function todoMenuSheet(k, id) {
@@ -1396,6 +1451,30 @@ function todoEditSheet(k, id) {
   const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return '';
   return `${title('내용 수정', '<button data-a="close">닫기</button>')}
   <form class="tedit" data-f="todoEdit" data-d="${k}" data-v="${esc(id)}"><input name="t" value="${esc(t.t)}" required autocomplete="off" aria-label="할 일 내용"><button type="submit">저장</button></form>`;
+}
+/* 할 일 상세 시트: 제목·하위 할 일·간단 메모·사진 인증·삭제 */
+function todoDetailSheet(k, id) {
+  const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return '';
+  const c = tCatOf(t), tone = TONES[c.tone] || TONES[0], ink = toneInk(tone);
+  const d = date(k), subs = tSubs(t), pid = t.photoId ? String(t.photoId) : '';
+  const sd = subs.filter(s => s.done).length;
+  return `<div class="tdhead"><span class="tdcat"><i class="cdot" style="background:${tone}"></i>${esc(c.name)}</span><span class="tddate">${d.getMonth() + 1}.${pad(d.getDate())} (${DOW[d.getDay()]})</span><button type="button" class="tdclose" data-a="close">닫기</button></div>
+  <div class="tdbody">
+    <div class="tdtitlerow">
+      <button type="button" class="tcheck big${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="${t.done ? '완료 취소' : '완료'}"${t.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button>
+      <textarea class="tdtitle" rows="1" data-i="todoTitle" data-d="${k}" data-v="${esc(t.id)}" placeholder="할 일" aria-label="할 일 내용" autocomplete="off">${esc(t.t)}</textarea>
+    </div>
+    <div class="tdsec">하위 할 일 <small>${sd}/${subs.length}</small></div>
+    <div class="tdsubs">${subs.map(s => `<div class="tsub${s.done ? ' on' : ''}"><button type="button" class="tsub-check${s.done ? ' on' : ''}" data-a="tSubToggle" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}"${s.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button><span class="tsub-text">${esc(s.text)}</span><button type="button" class="tsub-del" data-a="tSubDel" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="하위 할 일 삭제">×</button></div>`).join('')}</div>
+    <form class="tdsubadd" data-f="todoSubAdd" data-d="${k}" data-v="${esc(t.id)}"><input name="text" id="tSubAddInput" placeholder="+ 하위 할 일" autocomplete="off" enterkeyhint="done" required><button type="submit">추가</button></form>
+    <div class="tdsec">간단 메모</div>
+    <textarea class="tdmemo" data-i="todoMemo" data-d="${k}" data-v="${esc(t.id)}" rows="3" placeholder="간단 메모 (예: 사과 두 개 사기)" autocomplete="off">${esc(t.memo || '')}</textarea>
+    <div class="tdsec">사진 인증</div>
+    ${pid
+      ? `<div class="tdphoto"><img data-photo="${esc(pid)}" alt="사진 인증"><div class="tdphoto-btns"><button type="button" data-a="tPhotoPick" data-d="${k}" data-v="${esc(t.id)}">사진 바꾸기</button><button type="button" class="danger" data-a="tPhotoDel" data-d="${k}" data-v="${esc(t.id)}">사진 지우기</button></div></div>`
+      : `<button type="button" class="tdphotoadd" data-a="tPhotoPick" data-d="${k}" data-v="${esc(t.id)}">📷 사진 인증 붙이기</button>`}
+    <button type="button" class="tddel" data-a="tDel" data-d="${k}" data-v="${esc(t.id)}">이 할 일 삭제</button>
+  </div>`;
 }
 function catFormSheet(id) {
   const c = id ? S.todoCats.find(x => x.id === id) : null;
@@ -1494,6 +1573,78 @@ async function addSticker(file) {
   const img = await optimizeImage(file);
   if (!img) return alert('이미지를 읽지 못했어요.');
   await placeSticker(img.blob, img.width);
+}
+/* 할 일 사진 인증 · 해빗 우표 인증 공용: 스티커와 같은 파이프라인
+   (GIF는 원본 그대로 유지, 일반 사진은 긴 변 1080px WebP/JPEG로 자동 축소)로 img:<id> Blob에 저장한다 */
+async function storeImage(file) {
+  if (!file) return null;
+  if (await isGifFile(file)) {
+    const size = file.size || 0;
+    if (size > GIF_LIMIT) { toast('10MB가 넘는 GIF는 넣을 수 없어요. 조금 줄여서 다시 넣어 주세요'); return null; }
+    if (size > GIF_WARN) toast('5MB 이하 GIF를 권장해요');
+    const g = await gifSize(file);
+    const blob = file.type === 'image/gif' ? file : new Blob([file], {type:'image/gif'});
+    const id = uid();
+    await DB.set('img:' + id, blob);
+    return { id, width: g.width, height: g.height || g.width, type: 'image/gif', size: blob.size };
+  }
+  const img = await optimizeImage(file);
+  if (!img) { alert('이미지를 읽지 못했어요.'); return null; }
+  const id = uid();
+  await DB.set('img:' + id, img.blob);
+  return { id, width: img.width, height: img.height, type: img.type, size: img.blob.size };
+}
+const photoUrls = {};
+async function photoUrl(id) {
+  if (!id) return '';
+  if (photoUrls[id]) return photoUrls[id];
+  try {
+    const b = await DB.get('img:' + id);
+    if (!b) return '';
+    photoUrls[id] = URL.createObjectURL(b);
+    return photoUrls[id];
+  } catch { return ''; }
+}
+function dropPhotoUrl(id) { if (id && photoUrls[id]) { try { URL.revokeObjectURL(photoUrls[id]); } catch {} delete photoUrls[id]; } }
+function delPhotoBlob(id) {
+  if (!id) return;
+  dropPhotoUrl(id);
+  try { const p = DB.del('img:' + id); if (p && p.catch) p.catch(() => {}); } catch {}
+}
+/* innerHTML로 그린 <img data-photo="id"> 들에 IndexedDB Blob URL을 뒤늦게 꿜어준다 */
+async function loadPhotos(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  let els = [];
+  try { els = [...root.querySelectorAll('img[data-photo]')]; } catch { return; }
+  for (const el of els) {
+    const id = el.dataset && el.dataset.photo; if (!id || el.dataset.loaded === id) continue;
+    el.dataset.loaded = id;
+    const u = await photoUrl(id);
+    if (u) { el.src = u; if (el.classList) el.classList.remove('ph-missing'); }
+    else if (el.classList) el.classList.add('ph-missing');
+  }
+}
+function hydratePhotos() { try { loadPhotos($('#view')); loadPhotos($('#panel')); } catch {} }
+/* 백업 내보내기에 함께 담을 할 일·해빗 사진 키들 */
+function photoKeys() {
+  const ids = [];
+  for (const arr of Object.values(S.todos || {})) for (const t of (Array.isArray(arr) ? arr : [])) if (t && t.photoId) ids.push(t.photoId);
+  for (const h of (S.habits || [])) for (const n of Object.values(h.notes || {})) if (n && n.photoId) ids.push(n.photoId);
+  return ids.map(id => 'img:' + id);
+}
+/* 해빗 사진 인증 우표: 가장자리에 반원 홈을 판 흰 종이(SVG mask)와 살짝 기울인 사진 */
+function stampHtml(photoId, k) {
+  const d = date(k), cap = `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+  const W = 150, H = 186;
+  const mid = 'stm' + String(photoId).replace(/[^a-zA-Z0-9_-]/g, '');
+  let holes = '';
+  for (let x = 5; x < W; x += 10) holes += `<circle cx="${x}" cy="0" r="4.6"/><circle cx="${x}" cy="${H}" r="4.6"/>`;
+  for (let y = 5; y < H; y += 10) holes += `<circle cx="0" cy="${y}" r="4.6"/><circle cx="${W}" cy="${y}" r="4.6"/>`;
+  return `<div class="hstamp" data-k="${esc(k)}">
+    <svg class="hstamp-paper" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><mask id="${mid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="#fff"/><g fill="#000">${holes}</g></mask></defs><rect width="${W}" height="${H}" fill="#fff" mask="url(#${mid})"/></svg>
+    <div class="hstamp-inner"><img class="hstamp-img" data-photo="${esc(photoId)}" alt="사진 인증"><span class="hstamp-date">${cap}</span></div>
+    <span class="hstamp-cancel" aria-hidden="true">인증</span>
+  </div>`;
 }
 async function paste() {
   try {
@@ -1633,12 +1784,13 @@ function toggleHabit(id, k) {
 }
 function openMemo(id, k) {
   const h = S.habits.find(x => x.id === id); if (!h) return;
-  const n = (h.notes || {})[k];
-  memoDraft = { id, k, val: n && n.val != null ? n.val : 0 };
+  const n = (h.notes || {})[k] || {};
+  memoDraft = { id, k, val: n.val != null ? n.val : 0, memo: n.memo || '', photoId: n.photoId || '' };
   showSheet(hmemoSheet);
 }
 $('#page').addEventListener('pointerdown', e => {
   if (deco) return;
+  if (e.target.closest && e.target.closest('.hmini')) return; // 미니 우표를 누르면 완료 토글 대신 메모·우표 시트를 연다
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   const el = e.target.closest('.hcell[data-h], .hchip[data-h]');
   if (!el || el.classList.contains('future') || el.classList.contains('pre')) return;
@@ -1671,6 +1823,7 @@ document.addEventListener('click', e => {
 // 키보드/스크린리더 활성화(click detail 0)도 짧게 누르기로 처리
 document.addEventListener('click', e => {
   if (e.detail !== 0) return;
+  if (e.target.closest && e.target.closest('.hmini')) return;
   const el = e.target.closest && e.target.closest('.hcell[data-h], .hchip[data-h]');
   if (el && !deco) toggleHabit(el.dataset.h, el.dataset.d);
 });
@@ -1689,7 +1842,7 @@ document.addEventListener('change', e => {
 const toData = b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
 async function exportBackup() {
   const files = {};
-  for (const k of [...new Set([...allStickers().map(s => 'img:' + s.id), 'font', 'bg'])]) { const b = await DB.get(k); if (b) files[k] = await toData(b); }
+  for (const k of [...new Set([...allStickers().map(s => 'img:' + s.id), ...photoKeys(), 'font', 'bg'])]) { const b = await DB.get(k); if (b) files[k] = await toData(b); }
   const file = new File([JSON.stringify({app:'dot-diary', state:S, files})], `diary-${key(new Date())}.json`, {type:'application/json'});
   if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
@@ -1763,10 +1916,31 @@ function migrate(data) {
     if (!c.name) c.name = `분류 ${i + 1}`;
     c.tone = Number.isFinite(+c.tone) ? Math.min(TONES.length - 1, Math.max(0, +c.tone)) : i % TONES.length;
   });
+  /* v32: 할 일에 memo·photoId·subtasks, 접힌 카테고리 목록(todoCollapsed)을 안전하게 채운다 */
+  next.todoCollapsed = (next.todoCollapsed && typeof next.todoCollapsed === 'object' && !Array.isArray(next.todoCollapsed)) ? next.todoCollapsed : {};
+  next.todos = (next.todos && typeof next.todos === 'object' && !Array.isArray(next.todos)) ? next.todos : {};
+  for (const tk of Object.keys(next.todos)) {
+    if (!Array.isArray(next.todos[tk])) { delete next.todos[tk]; continue; }
+    next.todos[tk] = next.todos[tk].filter(t => t && typeof t === 'object').map(t => {
+      if (!t.id) t.id = uid();
+      t.t = String(t.t ?? '');
+      t.done = !!t.done;
+      if (!t.cat || !next.todoCats.some(c => c.id === t.cat)) t.cat = next.todoCats[0].id;
+      t.memo = String(t.memo || '');
+      t.photoId = t.photoId ? String(t.photoId) : '';
+      t.subtasks = (Array.isArray(t.subtasks) ? t.subtasks : []).filter(s => s && typeof s === 'object').map(s => ({ id: s.id || uid(), text: String(s.text ?? ''), done: !!s.done }));
+      return t;
+    });
+  }
   next.habits = Array.isArray(next.habits) ? next.habits : [];
   next.habits.forEach((h, i) => {
     h.marks = h.marks || {};
     h.notes = h.notes || {};
+    for (const nk of Object.keys(h.notes)) {
+      const nt = h.notes[nk];
+      if (!nt || typeof nt !== 'object' || Array.isArray(nt)) { delete h.notes[nk]; continue; }
+      if (nt.photoId != null) nt.photoId = String(nt.photoId);
+    }
     if (!h.emoji) h.emoji = guessEmoji(h.name, i);
     if (!h.freq) h.freq = {t:'daily'};
     if (!h.start) h.start = key(new Date());
@@ -1925,7 +2099,11 @@ const actions = {
   settings() { if (deco) setDeco(false); showSheet(settingsSheet); },
   close() { closeSheet(); render(); },
   todo(v, el) { const t = S.todos[el.dataset.d].find(x => x.id === v); t.done = !t.done; save(); refresh(); },
-  todoDel(v, el) { S.todos[el.dataset.d] = S.todos[el.dataset.d].filter(x => x.id !== v); save(); refresh(); },
+  todoDel(v, el) {
+    const k = el.dataset.d, arr = S.todos[k] || [], t = arr.find(x => x.id === v);
+    if (t && t.photoId) delPhotoBlob(t.photoId);
+    S.todos[k] = arr.filter(x => x.id !== v); save(); refresh();
+  },
   /* 해빗 */
   hToggle(v, el) { const h = S.habits.find(x => x.id === v); if (!h) return; const k = el.dataset.d; h.marks ||= {}; h.marks[k] = h.marks[k] === 1 ? 0 : 1; save(); refresh(); },
   hView(v) { S.ui ||= {}; S.ui.habitView = v === 'week' ? 'week' : 'month'; save(); render(); },
@@ -1949,8 +2127,24 @@ const actions = {
   },
   hNoteDel(v, el) {
     const h = S.habits.find(x => x.id === el.dataset.h); if (!h) return;
+    const n = h.notes && h.notes[el.dataset.d];
+    if (n && n.photoId) delPhotoBlob(n.photoId);
     if (h.notes) delete h.notes[el.dataset.d];
     save(); memoDraft = null; closeSheet(); render(); toast('기록을 지웠어요');
+  },
+  hStamp(v, el) { openMemo(el.dataset.h || v, el.dataset.d); },
+  hPhotoPick(v, el) {
+    const h = el.dataset.h || v, k = el.dataset.d; if (!h || !k) return;
+    photoTarget = { kind: 'habit', h, k };
+    const inp = $('#fPhoto'); if (inp) { try { inp.value = ''; } catch {} if (inp.click) inp.click(); }
+  },
+  hPhotoDel(v, el) {
+    const h = S.habits.find(x => x.id === (el.dataset.h || v)); if (!h) return;
+    const k = el.dataset.d, n = (h.notes || {})[k];
+    if (n && n.photoId) { const pid = n.photoId; delPhotoBlob(pid); delete n.photoId; }
+    if (n && !n.memo && n.val == null) delete h.notes[k];
+    if (memoDraft && memoDraft.id === h.id && memoDraft.k === k) memoDraft.photoId = '';
+    save(); refresh(); toast('사진을 지웠어요');
   },
   /* 투두 */
   tDate(v) { cursor = date(v); todoAddCat = null; render(); },
@@ -1967,18 +2161,38 @@ const actions = {
     w.style.gridTemplateRows = Array.from({length: rows.length}, (_, i) => (todoCalOpen || i === sel) ? '1fr' : '0fr').join(' ');
     rows.forEach((row, i) => {
       const fold = !todoCalOpen && i !== sel;
-      row.style.opacity = fold ? '0' : '1';
+      row.style.opacity = fold ? '0' : '';
       row.toggleAttribute('inert', fold);
       if (fold) row.setAttribute('aria-hidden', 'true'); else row.removeAttribute('aria-hidden');
     });
     const cal = w.closest ? w.closest('.tcal') : null;
     if (cal) cal.classList.toggle('open', todoCalOpen);
-    const btn = document.querySelector('.tcalbtn');
-    if (btn) { btn.textContent = todoCalOpen ? '월간 캘린더 접기 ▴' : '월간 캘린더 펼치기 ▾'; btn.setAttribute('aria-expanded', String(todoCalOpen)); }
+    const tt = document.querySelector('#tTitle'); if (tt) tt.textContent = tTitleText();
+    const mb = document.querySelector('.tmonth');
+    if (mb) { mb.classList.toggle('on', todoCalOpen); mb.setAttribute('aria-expanded', String(todoCalOpen)); }
+    const m = cursor.getMonth();
+    document.querySelectorAll('.tcday').forEach(c => { if (c.classList) c.classList.toggle('out', todoCalOpen && date(c.dataset.v).getMonth() !== m); });
     document.querySelectorAll('.tbar-r [data-a="tNav"]').forEach(b => b.setAttribute('aria-label', (+b.dataset.v < 0 ? '이전 ' : '다음 ') + (todoCalOpen ? '달' : '주')));
   },
   tFilter(v) { todoFilter = v === 'left' ? 'left' : 'all'; render(); },
-  tCatOpen(v) { todoAddCat = todoAddCat === v ? null : v; render(); if (todoAddCat) setTimeout(() => { const i = $('#taddInput'); if (i) i.focus(); }, 40); },
+  tCatOpen(v) {
+    if (S.todoCollapsed && S.todoCollapsed[v]) delete S.todoCollapsed[v];
+    todoAddCat = todoAddCat === v ? null : v;
+    render();
+    if (todoAddCat) setTimeout(() => { const i = $('#taddInput'); if (i && i.focus) i.focus(); }, 40);
+  },
+  tCatToggle(v) {
+    S.todoCollapsed ||= {};
+    const col = !S.todoCollapsed[v];
+    if (col) S.todoCollapsed[v] = true; else delete S.todoCollapsed[v];
+    save();
+    const sec = document.querySelector(`.tcat[data-c="${v}"]`);
+    if (sec && sec.classList && sec.querySelector) {
+      sec.classList.toggle('col', col);
+      const btn = sec.querySelector('.tcat-toggle');
+      if (btn) btn.setAttribute('aria-expanded', String(!col));
+    } else render();
+  },
   tCatAdd() { showSheet(() => catFormSheet(null)); },
   tCatMenu(v) { showSheet(() => catFormSheet(v)); },
   catDel(v) {
@@ -1986,11 +2200,35 @@ const actions = {
     const c = S.todoCats.find(x => x.id === v); if (!c) return;
     const n = Object.values(S.todos).flat().filter(t => catOf(t) === v).length;
     if (!confirm(`'${c.name}' 카테고리를 삭제하면 안에 있는 할 일 ${n}개도 함께 삭제돼요.`)) return;
-    for (const k of Object.keys(S.todos)) S.todos[k] = S.todos[k].filter(t => catOf(t) !== v);
+    for (const k of Object.keys(S.todos)) {
+      for (const t of S.todos[k]) if (catOf(t) === v && t.photoId) delPhotoBlob(t.photoId);
+      S.todos[k] = S.todos[k].filter(t => catOf(t) !== v);
+    }
     S.todoCats = S.todoCats.filter(x => x.id !== v);
+    if (S.todoCollapsed) delete S.todoCollapsed[v];
     save(); closeSheet(); render(); toast('카테고리를 삭제했어요');
   },
-  tToggle(v, el) { const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return; t.done = !t.done; save(); render(); },
+  tToggle(v, el) { const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return; t.done = !t.done; save(); refresh(); },
+  tOpen(v, el) { showSheet(() => todoDetailSheet(el.dataset.d, v)); },
+  tSubToggle(v, el) {
+    const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === el.dataset.t); if (!t) return;
+    const s = tSubs(t).find(x => x.id === v); if (!s) return;
+    s.done = !s.done; save(); refresh();
+  },
+  tSubDel(v, el) {
+    const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === el.dataset.t); if (!t) return;
+    t.subtasks = tSubs(t).filter(x => x.id !== v); save(); refresh();
+  },
+  tPhotoPick(v, el) {
+    const k = el.dataset.d, id = v || el.dataset.v; if (!k || !id) return;
+    photoTarget = { kind: 'todo', k, id };
+    const inp = $('#fPhoto'); if (inp) { try { inp.value = ''; } catch {} if (inp.click) inp.click(); }
+  },
+  tPhotoDel(v, el) {
+    const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return;
+    if (t.photoId) delPhotoBlob(t.photoId);
+    t.photoId = ''; save(); refresh(); toast('사진을 지웠어요');
+  },
   tMenu(v, el) { const k = el.dataset.d; showSheet(() => todoMenuSheet(k, v)); },
   tEditShow(v, el) { const k = el.dataset.d; showSheet(() => todoEditSheet(k, v)); },
   tPostpone(v, el) {
@@ -2006,7 +2244,9 @@ const actions = {
     const c = S.todoCats.find(x => x.id === cid); toast(`${c ? c.name : ''}(으)로 옮겼어요`);
   },
   tDel(v, el) {
-    const k = el.dataset.d; S.todos[k] = (S.todos[k] || []).filter(x => x.id !== v);
+    const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v);
+    if (t && t.photoId) delPhotoBlob(t.photoId);
+    S.todos[k] = (S.todos[k] || []).filter(x => x.id !== v);
     save(); closeSheet(); render(); toast('삭제했어요');
   },
   /* 프로젝트 */
@@ -2170,7 +2410,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-a]'
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, k = f.dataset.d, v = Object.fromEntries(new FormData(f));
-  if (f.dataset.f === 'todo' && (v.t || '').trim()) (S.todos[k] ||= []).push({id:uid(), t:v.t.trim(), done:false, cat:S.todoCats[0].id});
+  if (f.dataset.f === 'todo' && (v.t || '').trim()) (S.todos[k] ||= []).push({id:uid(), t:v.t.trim(), done:false, cat:S.todoCats[0].id, memo:'', photoId:'', subtasks:[]});
   if (f.dataset.f === 'habit' && (v.t || '').trim()) {
     const name = v.t.trim();
     S.habits.push({id:uid(), name, emoji:guessEmoji(name, S.habits.length), start:key(new Date()), marks:{}, notes:{}, freq:{t:'daily'}, target:null, unit:'', hint:'', archived:false});
@@ -2263,15 +2503,20 @@ document.addEventListener('submit', e => {
     const h = S.habits.find(x => x.id === f.dataset.h); if (!h) return;
     const dk = f.dataset.d, memo = (v.memo || '').trim(), val = Number(v.val) || 0;
     h.notes ||= {}; h.marks ||= {};
-    if (memo || val > 0) { h.notes[dk] = {memo, val: val > 0 ? val : null}; h.marks[dk] = 1; if (!h.start || dk < h.start) h.start = dk; }
-    else delete h.notes[dk];
+    const prev = h.notes[dk] || {};
+    const photoId = prev.photoId || (memoDraft && memoDraft.id === h.id && memoDraft.k === dk ? memoDraft.photoId : '') || '';
+    const valN = val > 0 ? val : null;
+    if (memo || valN || photoId) {
+      h.notes[dk] = { memo, val: valN, ...(photoId ? { photoId } : {}) };
+      h.marks[dk] = 1; if (!h.start || dk < h.start) h.start = dk;
+    } else delete h.notes[dk];
     save(); memoDraft = null; closeSheet(); render();
-    if (memo || val > 0) toast('기록했어요');
+    if (memo || valN || photoId) toast('기록했어요');
     return;
   }
   if (f.dataset.f === 'todoAdd') {
     const txt = (v.t || '').trim(); if (!txt) return;
-    (S.todos[k] ||= []).push({id:uid(), t:txt, done:false, cat:f.dataset.c});
+    (S.todos[k] ||= []).push({id:uid(), t:txt, done:false, cat:f.dataset.c, memo:'', photoId:'', subtasks:[]});
     save(); render(); const inp = $('#taddInput'); if (inp) { inp.value = ''; inp.focus(); }
     return;
   }
@@ -2279,6 +2524,14 @@ document.addEventListener('submit', e => {
     const t = (S.todos[k] || []).find(x => x.id === f.dataset.v); if (!t) return;
     const txt = (v.t || '').trim(); if (!txt) return;
     t.t = txt; save(); closeSheet(); render(); return;
+  }
+  if (f.dataset.f === 'todoSubAdd') {
+    const t = (S.todos[k] || []).find(x => x.id === f.dataset.v); if (!t) return;
+    const txt = String(v.text || '').trim(); if (!txt) return;
+    t.subtasks = tSubs(t); t.subtasks.push({ id: uid(), text: txt, done: false });
+    save(); refresh();
+    setTimeout(() => { const i = document.getElementById('tSubAddInput'); if (i && i.focus) i.focus(); }, 40);
+    return;
   }
   if (f.dataset.f === 'todoMove') {
     const arr = S.todos[k] || [], t = arr.find(x => x.id === f.dataset.v); if (!t) return;
@@ -2375,6 +2628,17 @@ document.addEventListener('input', e => {
     if (!hasLoneSurrogate(raw) && hasEmoji(raw)) { const pick = lastEmojiOf(raw); if (pick && pick !== raw) el.value = pick; }
     return;
   }
+  if (type === 'todoTitle') {
+    const t = (S.todos[el.dataset.d] || []).find(x => x.id === el.dataset.v);
+    if (t) { t.t = el.value; save(); if (el.style) { el.style.height = 'auto'; if (el.scrollHeight) el.style.height = el.scrollHeight + 'px'; } }
+    return;
+  }
+  if (type === 'todoMemo') {
+    const t = (S.todos[el.dataset.d] || []).find(x => x.id === el.dataset.v);
+    if (t) { t.memo = el.value; save(); }
+    return;
+  }
+  if (el.classList && el.classList.contains('hmemo') && memoDraft) { memoDraft.memo = el.value; return; }
   if (el.id === 'mAmt') { const n = el.value.replace(/[^0-9]/g, '').slice(0, 12); el.value = n ? Number(n).toLocaleString('ko-KR') : ''; if (mDraft) mDraft.amount = n ? Number(n) : 0; return; }
   if (el.id === 'fxAmt') { const n = el.value.replace(/[^0-9]/g, '').slice(0, 12); el.value = n ? Number(n).toLocaleString('ko-KR') : ''; if (fxDraft) fxDraft.amount = n ? Number(n) : 0; return; }
   if (el.id === 'mMemo') { if (mDraft) mDraft.memo = el.value; return; }
@@ -2397,6 +2661,35 @@ document.addEventListener('input', e => {
   save();
 });
 $('#fImg').onchange = e => { const f = e.target.files[0]; if (f) addSticker(f); e.target.value = ''; };
+/* 할 일 상세 시트 · 해빗 우표 시트에서 고른 사진: storeImage 로 img:<id> Blob에 저장하고 대상에 photoId를 붙인다 */
+$('#fPhoto').onchange = async e => {
+  const f = e.target.files && e.target.files[0];
+  try { e.target.value = ''; } catch {}
+  const tgt = photoTarget; photoTarget = null;
+  if (!f || !tgt) return;
+  const img = await storeImage(f);
+  if (!img) return;
+  if (tgt.kind === 'todo') {
+    const t = (S.todos[tgt.k] || []).find(x => x.id === tgt.id);
+    if (!t) { delPhotoBlob(img.id); return; }
+    if (t.photoId) delPhotoBlob(t.photoId);
+    t.photoId = img.id;
+    save(); refresh(); toast('사진을 넣었어요');
+  } else if (tgt.kind === 'habit') {
+    const h = S.habits.find(x => x.id === tgt.h);
+    if (!h) { delPhotoBlob(img.id); return; }
+    h.notes ||= {}; h.marks ||= {};
+    const prev = h.notes[tgt.k] || {};
+    const md = (memoDraft && memoDraft.id === tgt.h && memoDraft.k === tgt.k) ? memoDraft : null;
+    if (prev.photoId) delPhotoBlob(prev.photoId);
+    const memo = md ? (md.memo || '') : (prev.memo || '');
+    const val = md ? md.val : prev.val;
+    h.notes[tgt.k] = { memo, val: (val > 0 ? val : null), photoId: img.id };
+    h.marks[tgt.k] = 1; if (!h.start || tgt.k < h.start) h.start = tgt.k;
+    if (md) md.photoId = img.id;
+    save(); refresh(); toast('사진 인증 우표를 붙였어요');
+  }
+};
 $('#fBg').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
