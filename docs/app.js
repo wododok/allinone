@@ -20,7 +20,8 @@ let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false
 let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projQuickAdd = true;
 const urls = {};
 // 저장할 때마다 오늘의 할 일 스냅샷(위젯용)이 달라졌는지 보고, 달라졌을 때만 잠시 뒤 조용히 올린다(v37)
-const save = () => { scheduleTodoPush(); return DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.')); };
+// v43: 클라우드 텍스트 자동 백업(app_backup)도 저장할 때마다 5초 디바운스로 예약한다(내용이 그대로면 안 올림)
+const save = () => { scheduleTodoPush(); scheduleCloudBackup(); return DB.set('state', S).catch(() => alert('저장하지 못했어요. 저장 공간을 확인해 주세요.')); };
 
 /* ---------- 조각 ---------- */
 const title = (t, r = '') => `<div class="title"><span>${t}</span>${r}</div>`;
@@ -486,7 +487,9 @@ function sbCollect(form) {
   c.url = sbBase(((form.querySelector('[name=url]') || {}).value || '').trim());
   c.key = ((form.querySelector('[name=key]') || {}).value || '').trim();
   c.token = ((form.querySelector('[name=token]') || {}).value || '').trim();
-  sbSaveCfg(c); return c;
+  sbSaveCfg(c);
+  cloudBackupSig = ''; scheduleCloudBackup(0); // v43: 키를 저장하면 텍스트 자동 백업을 바로 한 번 올린다
+  return c;
 }
 const fmtWhen = iso => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}.${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function appleInfoHtml(c) {
@@ -677,6 +680,76 @@ function toast(msg) {
   if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
   el.textContent = msg; el.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+/* ---------- v43: 클라우드 텍스트 자동 백업(app_backup · id='latest' 1행만 덮어쓰기) ---------- */
+// 사진·GIF·배경·글꼴 Blob(img:<id>·bg·font)은 IndexedDB에만 있고 state에는 없다 —
+// state에서 data: URL·img: 키 같은 바이너리만 덜어낸 텍스트 전용 사본을 올려 용량을 작게 유지한다.
+// 수동 exportBackup()은 사진·키 3개까지 전부 담는 기존 동작 그대로다.
+const CLOUD_BK_ID = 'latest';
+function cloudBackupCfg() {
+  const c = sbCfg();
+  const base = sbBase(c.url), key = (c.key || '').trim(), tok = (c.token || '').trim();
+  return (/^https?:\/\//.test(base) && key) ? { base, key, tok } : null;
+}
+function textOnlyValue(v) {
+  if (v == null) return v;
+  if (typeof v === 'string') return /^data:/i.test(v) ? '' : v;
+  if (Array.isArray(v)) return v.map(textOnlyValue);
+  if (typeof v === 'object') {
+    const o = {};
+    for (const k of Object.keys(v)) {
+      if (/^img:/.test(k)) continue; // img:<id> 바이너리 자리는 넣지 않는다
+      o[k] = textOnlyValue(v[k]);
+    }
+    return o;
+  }
+  return v;
+}
+function cloudBackupPayload() { return { app: 'dot-diary', state: textOnlyValue(S) }; }
+function cloudBackupSigOf() { try { return JSON.stringify(cloudBackupPayload()); } catch { return ''; } }
+let cloudBkT = 0, cloudBackupSig = '', cloudPushing = false, lastCloudAuto = 0;
+const CLOUD_DEBOUNCE_MS = 5000, CLOUD_AUTO_MS = 3 * 60 * 1000;
+// 설정(URL·Key) 전에는 서명을 절대 남기지 않는다(v40 todoPushSig 교훈) — 저장 뒤 5초 디바운스로 한 번만 올린다
+function scheduleCloudBackup(delay = CLOUD_DEBOUNCE_MS) {
+  if (!cloudBackupCfg()) return;
+  const sig = cloudBackupSigOf();
+  if (!sig || sig === cloudBackupSig) return; // 이미 올라간 내용 그대로면 안 올림
+  if (cloudBkT) clearTimeout(cloudBkT);
+  cloudBkT = setTimeout(cloudBackupNow, Math.max(0, delay));
+}
+async function cloudBackupNow() {
+  if (cloudBkT) { clearTimeout(cloudBkT); cloudBkT = 0; }
+  const cfg = cloudBackupCfg();
+  if (!cfg) return;
+  if (cloudPushing) { cloudBkT = setTimeout(cloudBackupNow, 1500); return; } // 방금 올리는 중이면 조금 뒤 다시
+  let sig = '', payload;
+  try { payload = cloudBackupPayload(); sig = JSON.stringify(payload); } catch { return; }
+  if (!sig || sig === cloudBackupSig) return; // 이미 최신 내용이 올라가 있음
+  cloudPushing = true;
+  try {
+    const h = sbHeaders(cfg.key);
+    h['Content-Type'] = 'application/json';
+    h.Prefer = 'resolution=merge-duplicates,return=minimal';
+    const r = await fetch(`${cfg.base}/rest/v1/app_backup?on_conflict=id`, {
+      method: 'POST', headers: h,
+      body: JSON.stringify({ id: CLOUD_BK_ID, sync_key: cfg.tok, payload, updated_at: new Date().toISOString() })
+    });
+    if (!r || r.ok !== true) throw new Error('HTTP ' + (r && r.status));
+    cloudBackupSig = sig; // v43: 성공(r.ok) 확인 뒤에만 서명을 남긴다
+  } catch { cloudBackupSig = ''; /* 배경 전송 — 실패해도 조용히 넘어가고, 서명을 비워 다음 저장·복귀 때 다시 시도 */ }
+  finally { cloudPushing = false; }
+}
+// 앱 부팅·복귀 때 한 번: 바뀐 게 있으면 곧바로, 내용이 그대로면 몇 분에 한 번만 확인 겸 올린다
+async function cloudAutoBackup() {
+  if (!cloudBackupCfg() || cloudPushing) return;
+  const sig = cloudBackupSigOf();
+  if (!sig) return;
+  const now = Date.now(), changed = sig !== cloudBackupSig;
+  if (!changed && now - lastCloudAuto < CLOUD_AUTO_MS) return;
+  if (changed && now - lastCloudAuto < 5000) return; // 연달아 복귀할 때 중복 전송 방지
+  lastCloudAuto = now;
+  if (changed) await cloudBackupNow();
 }
 
 /* ---------- 가계부(money) ---------- */
@@ -1344,9 +1417,8 @@ if (typeof addEventListener === 'function') addEventListener('hashchange', () =>
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
-  ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">화이트 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div><p class="bghint themetip">화이트 플랫은 눈이 편한 밝은 화이트 노트 디자인 그대로, 소프트 뉴모피즘은 은은한 그림자로 카드와 버튼에 입체감을 줘요. 배경 사진을 넣으면 그림자 대신 종이 카드로 자연스럽게 바뀌여요.</p>
+  ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">화이트 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div>
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
-  <div class="row pad">가나다라 마바사 오늘의 일기 123</div>
   <button class="wide" data-a="pickFont">TTF · OTF 파일 올리기</button>
   <button class="wide" data-a="noFont">기본 글꼴로</button>
   <div class="row pad"><span>글자 크기</span><span class="grow" id="pct">${Math.round(S.scale * 100)}%</span></div>
@@ -1359,6 +1431,7 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
     <div class="bgsld"><label for="bgAlphaR">${bgModeOf() === 'card' ? '카드 불투명도' : '톤 불투명도'}</label><input id="bgAlphaR" type="range" min="30" max="95" step="1" value="${bgAlphaOf()}" data-i="bgAlpha" aria-label="불투명도"><span id="bgAlphaPct">${bgAlphaOf()}%</span></div>
   </div>
   ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>
+  ${cloudBackupCfg() ? '<p class="usage cloudnote">클라우드 자동 백업: 텍스트만 · 최신 1개 유지</p>' : ''}<button class="wide" data-a="cloudRestore">클라우드에서 복원</button>
   <p class="usage" id="usageNote">저장 용량 확인 중…</p>
   ${title('애플 캘린더 자동 동기화', '<span class="badge">Supabase</span>')}${appleSettings()}`;
 const fmtSize = n => n < 1024 ? `${Math.round(n)} B` : n < 1048576 ? `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
@@ -2158,6 +2231,33 @@ async function exportBackup() {
   if (navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
 }
+/* v43: 클라우드 텍스트 백업(app_backup)에서 복원 — 글·기록 state만 되돌리고 이 기기의 사진·배경·글꼴 Blob(img:<id>·bg·font)은 지우지 않는다 */
+async function cloudRestore() {
+  const cfg = cloudBackupCfg();
+  if (!cfg) { toast('Project URL과 Key를 먼저 입력해 주세요'); return; }
+  if (!confirm('클라우드 백업으로 지금 내용을 덮어쓸까요? 사진·스티커는 이 기기에 그대로 남아요.')) return;
+  try {
+    const r = await fetch(`${cfg.base}/rest/v1/app_backup?id=eq.${CLOUD_BK_ID}&select=sync_key,payload,updated_at`, { headers: sbHeaders(cfg.key) });
+    if (!r || r.ok !== true) throw new Error('HTTP ' + (r && r.status));
+    const rows = await r.json();
+    const row = Array.isArray(rows) ? rows[0] : (rows && typeof rows === 'object' ? rows : null);
+    if (!row || !row.payload) { toast('복원할 클라우드 백업이 없어요'); return; }
+    if (cfg.tok && String(row.sync_key || '') !== cfg.tok) { toast('동기화 토큰이 달라 복원하지 않았어요'); return; }
+    const raw = (row.payload && typeof row.payload === 'object' && row.payload.state && typeof row.payload.state === 'object') ? row.payload.state : row.payload;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { toast('클라우드 백업을 읽지 못했어요'); return; }
+    S = migrate(raw);
+    await save(); // save()가 텍스트 자동 백업을 다시 예약하므로, 방금 받은 내용과 같으면 그 예약을 거둔다
+    if (cloudBkT) { clearTimeout(cloudBkT); cloudBkT = 0; }
+    cloudBackupSig = cloudBackupSigOf();
+    todoPushSig = ''; scheduleTodoPush(); // 복원된 오늘의 할 일을 위젯 스냅샷에도 다시 올린다
+    setBottomTint(null); setChromeTint(null);
+    await applyFont(); await applyBg(); applyTheme();
+    reflowShortViewport();
+    refresh();
+    const when = fmtWhen(row.updated_at);
+    toast(`클라우드에서 복원했어요${when ? ` (${when} 백업)` : ''}`);
+  } catch { toast('클라우드 백업을 불러오지 못했어요'); }
+}
 /* 알잘딱 가계부(dot-diary-money) 내역만 지금 일기에 안전하게 합친다 — 일기·스티커·해빗·투두·설정은 그대로 둔다 */
 async function mergeMoneyBackup(data) {
   const exIn = Array.isArray(data.expenses) ? data.expenses : [], fxIn = Array.isArray(data.fixed) ? data.fixed : [];
@@ -2726,7 +2826,8 @@ const actions = {
   pickFont() { $('#fFont').click(); },
   async noFont() { await DB.del('font'); S.fontName = ''; save(); await applyFont(); refresh(); },
   export: exportBackup,
-  import() { $('#fBackup').click(); }
+  import() { $('#fBackup').click(); },
+  cloudRestore
 };
 function order(dir) {
   const list = tab === 'home' ? S.stickers : S.decos[scopeKey()];
@@ -3073,6 +3174,7 @@ document.addEventListener('visibilitychange', () => {
   quickExpenseSync(); // v37: 단축어로 넣은 지출도 조용히 가져온다 (30초 스로틀)
   scheduleTodoPush(); // v37: 날짜가 넘어갔으면 오늘의 할 일 스냅샷을 새 날짜로 올린다
   todoPushNow(); // v40: 복귀할 때마다 서명 캐시(todoPushSig)와 무관하게 한 번 직접 올린다 — 키를 나중에 넣어도 막히지 않게
+  cloudAutoBackup(); // v43: 복귀할 때 바뀐 내용이 있으면 클라우드 텍스트 백업을 조용히 올린다
   reflowShortViewport(); // v37 보정: 파일 선택기·시트에서 돌아오면 화면 높이(html.vshort)를 다시 잰다
 });
 
@@ -3090,4 +3192,5 @@ document.addEventListener('visibilitychange', () => {
   // v37: 단축어로 넣은 지출을 조용히 가져오고, 오늘의 할 일 스냅샷(위젯용)을 한 번 올린다
   setTimeout(() => { quickExpenseSync(); scheduleTodoPush(); }, 0);
   setTimeout(todoPushNow, 0); // v40: 부팅 때 설정이 유효하면 위의 디바운스 타이머를 취소하고(todoPushNow가 clearTimeout) 한 번 직접 올린다
+  setTimeout(() => cloudAutoBackup(), 0); // v43: 부팅 때도 클라우드 텍스트 백업을 한 번 확인·전송한다
 })();
