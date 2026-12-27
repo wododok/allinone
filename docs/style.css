@@ -1114,3 +1114,24 @@ body.hasbg #hswipe .row .grow.done{color:rgba(30,30,30,.62)}
 /* ===== v36: 홈 하단 3px 밀착 ===== */
 /* #hgap 최소를 24px로 올린 만큼 가계부 카드(마지막 섹션) 아래 안쪽 여백을 6→4px로 덜어 375×812 미니에서도 세로 스크롤 0 유지 */
 body.home #view > .sec:last-child{padding-bottom:4px}
+
+/* ===== v38: 홈 카드 높이 고정 + 카드 안쪽 세로 스크롤 ===== */
+/* 내용이 0개든 20개든 홈의 세 카드 영역(#hswipe · diary · money) 바깥 높이는 항상 같다.
+   · #hswipe 172px: 칸마다 제목줄은 위에 고정, 목록(.hbody)만 그 안에서 세로 스크롤
+   · diary 122px: 제목줄 고정, textarea가 남은 높이를 채우고 그 안에서 세로 스크롤
+   · money 118px: 제목줄 고정 → 오늘 내역(.hmlist) 세로 스크롤 → 금액/내용/추가 입력줄은 아래 고정
+   가로 스와이프(pan-x)와 안쪽 세로 스크롤(pan-y)은 손가락이 움직인 첫 방향으로 갈린다. */
+body.home #view > .hswipe{height:172px;overflow-y:hidden;touch-action:pan-x pan-y}
+body.home #view > .hswipe > .sec.hcol{display:flex;flex-direction:column;min-height:0;height:100%;overflow:hidden}
+body.home #view > .hswipe > .sec.hcol > .head{flex:none}
+body.home #hswipe .hbody{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-x pan-y}
+body.home #hswipe .hbody::-webkit-scrollbar{display:none}
+body.home #view > .sec.hdiary{height:122px;display:flex;flex-direction:column;overflow:hidden}
+body.home #view > .sec.hdiary > .head{flex:none}
+body.home #view > .sec.hdiary > textarea.diary{flex:1 1 0;min-height:0;height:auto;resize:none;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
+body.home #view > .sec.hdiary > textarea.diary::-webkit-scrollbar{display:none}
+body.home #view > .sec.hmoney{height:118px;display:flex;flex-direction:column;overflow:hidden}
+body.home #view > .sec.hmoney > .head{flex:none}
+body.home #view > .sec.hmoney > .hmlist{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
+body.home #view > .sec.hmoney > .hmlist::-webkit-scrollbar{display:none}
+body.home #view > .sec.hmoney > .mquick{flex:none}

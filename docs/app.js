@@ -1053,8 +1053,8 @@ function projectHomeSec() {
   const todayK = pTodayK(), active = projectSorted(pAll()).filter(p => pStatus(p) !== 'done');
   const doing = active.filter(p => pStatus(p) === 'doing').length, top = active.slice(0, 3);
   return `<section class="sec hcol">${head('project', active.length ? `<b>${doing}</b>/${active.length}` : '', 'project')}
-    ${top.map(p => pMiniRow(p, todayK)).join('') || '<div class="pempty-row">＋ 프로젝트를 추가해 보세요</div>'}
-    <button type="button" class="pminadd" data-a="projNew">＋ 프로젝트</button></section>`;
+    <div class="hbody">${top.map(p => pMiniRow(p, todayK)).join('') || '<div class="pempty-row">＋ 프로젝트를 추가해 보세요</div>'}
+    <button type="button" class="pminadd" data-a="projNew">＋ 프로젝트</button></div></section>`;
 }
 function pCard(p, todayK) {
   const st = pStatus(p), mode = pMode(p), d = pDday(p, todayK), pct = pPct(p), read = pReadout(p);
@@ -1164,12 +1164,12 @@ const views = {
     return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2, null, 2)}</section>
     <div class="home-gap" id="hgap" aria-hidden="true"></div>
     <div class="hswipe" id="hswipe">
-      <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}${todos(k)}</section>
-      <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}${habitsSmall(k)}</section>
+      <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}<div class="hbody">${todos(k)}</div></section>
+      <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}<div class="hbody">${habitsSmall(k)}</div></section>
       ${projectHomeSec()}
     </div>
-    <section class="sec">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
-    <section class="sec">${head('money', `<b>${won(monthTotals(now.getFullYear(), now.getMonth()).exp)}</b>`, 'money')}${txsOn(k).slice(0, 3).map(mTxRow).join('')}${mQuickForm(k)}</section>`;
+    <section class="sec hdiary">${head('diary', long(now), 'diary')}${diaryBox(k)}</section>
+    <section class="sec hmoney">${head('money', `<b>${won(monthTotals(now.getFullYear(), now.getMonth()).exp)}</b>`, 'money')}<div class="hmlist">${txsOn(k).map(mTxRow).join('')}</div>${mQuickForm(k)}</section>`;
   },
   diary() {
     const y = cursor.getFullYear(), m = cursor.getMonth(), today = key(new Date());
