@@ -1171,7 +1171,7 @@ function refresh() { render(); if (sheet) { $('#panel').innerHTML = sheet(); hyd
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
 const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
-  ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">종이 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div><p class="bghint themetip">종이 플랫은 지금의 미색 노트 디자인 그대로, 소프트 뉴모피즘은 은은한 그림자로 카드와 버튼에 입체감을 줘요. 배경 사진을 넣으면 그림자 대신 종이 카드로 자연스럽게 바뀌여요.</p>
+  ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">화이트 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div><p class="bghint themetip">화이트 플랫은 눈이 편한 밝은 화이트 노트 디자인 그대로, 소프트 뉴모피즘은 은은한 그림자로 카드와 버튼에 입체감을 줘요. 배경 사진을 넣으면 그림자 대신 종이 카드로 자연스럽게 바뀌여요.</p>
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
   <div class="row pad">가나다라 마바사 오늘의 일기 123</div>
   <button class="wide" data-a="pickFont">TTF · OTF 파일 올리기</button>
@@ -1227,6 +1227,49 @@ async function applyFont() {
 
 /* ---------- 배경 ---------- */
 let bgUrl = null;
+let bgTintSeq = 0;
+/* 상단 상태 표시줄·맨 위 페이드 색: 사진이 있으면 사진 맨 위 색에 베일을 섞어 사진과 이어 붙인다 */
+function setChromeTint(rgb) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const html = document.documentElement, body = document.body, tf = $('#topFade');
+  if (rgb) {
+    html.style.setProperty('--bg-top', `rgb(${rgb})`);
+    if (meta) meta.setAttribute('content', `rgb(${rgb})`);
+    html.style.backgroundColor = `rgb(${rgb})`; body.style.backgroundColor = `rgb(${rgb})`;
+    if (tf) tf.hidden = false;
+  } else {
+    html.style.removeProperty('--bg-top');
+    if (meta) meta.setAttribute('content', '#FCFBF9');
+    html.style.backgroundColor = ''; body.style.backgroundColor = '';
+    if (tf) tf.hidden = true;
+  }
+}
+async function sampleBgTop(url, veilA) {
+  try {
+    const img = new Image();
+    const done = await new Promise(resolve => {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+    if (!done) return null;
+    const sw = img.naturalWidth || img.width || 0, sh = img.naturalHeight || img.height || 0;
+    if (!sw || !sh) return null;
+    // cover로 화면을 채웠을 때 맨 위에 보이는 가로 띠(가운데 크롭, 사진 높이의 4%)의 평균색
+    const vw = +(globalThis.innerWidth || 390), vh = +(globalThis.innerHeight || 844);
+    const cw = Math.min(sw, Math.max(1, Math.round(sh * vw / vh))), bh = Math.max(1, Math.round(sh * .04));
+    const c = document.createElement('canvas'); c.width = 16; c.height = 1;
+    const x = c.getContext && c.getContext('2d');
+    if (!x) return null;
+    x.drawImage(img, Math.max(0, Math.round((sw - cw) / 2)), 0, cw, bh, 0, 0, 16, 1);
+    const d = x.getImageData(0, 0, 16, 1).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    const mix = (v, p) => Math.round(v / n * (1 - veilA) + p * veilA);
+    return `${mix(r, 252)},${mix(g, 251)},${mix(b, 249)}`;
+  } catch { return null; }
+}
 const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
 function applyTheme() {
   if (themeOf() === 'neu') document.body.dataset.theme = 'neu';
@@ -1242,15 +1285,17 @@ function paintBg() {
   const app = $('#app'), body = document.body, mode = bgModeOf(), alpha = bgAlphaOf();
   body.classList.toggle('hasbg', !!bgUrl);
   if (bgUrl) body.dataset.bg = mode; else delete body.dataset.bg;
-  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); return; }
+  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); bgTintSeq++; setChromeTint(''); return; }
   // card: 원본 그대로(베일 5%), blur: 블러+따뜻한 톤, full: 앱 종이색으로 고르게 덮기
   const veilA = mode === 'full' ? alpha / 100 : mode === 'blur' ? Math.min(.72, alpha / 100 * .58) : .05;
-  const veil = `rgba(248,247,243,${veilA.toFixed(2)})`;
+  const veil = `rgba(252,251,249,${veilA.toFixed(2)})`;
   app.style.setProperty('--bg-img', `linear-gradient(${veil},${veil}),url("${bgUrl}")`);
   app.style.setProperty('--bg-blur', mode === 'blur' ? bgBlurOf() + 'px' : '0px');
   app.style.setProperty('--card-a', (alpha / 100).toFixed(2));
   app.style.setProperty('--card-a-soft', (alpha / 100 * .72).toFixed(2));
   app.style.setProperty('--card-blur', '8px');
+  const seq = ++bgTintSeq;
+  sampleBgTop(bgUrl, veilA).then(rgb => { if (seq === bgTintSeq) setChromeTint(rgb || ''); });
 }
 const bgModeOf = () => (['card', 'blur', 'full'].includes(S.bgMode) ? S.bgMode : 'card');
 const bgBlurOf = () => Math.max(0, Math.min(20, S.bgBlur != null && S.bgBlur !== '' && Number.isFinite(+S.bgBlur) ? +S.bgBlur : 8));
