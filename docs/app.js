@@ -325,15 +325,19 @@ function tEventInk(hex) {
   return `rgb(${mix(r)},${mix(g)},${mix(bl)})`;
 }
 function tDayEvents(k) {
-  const out = [];
-  for (const h of holidayOn(k)) out.push({ t: h.title || '공휴일', c: '#e2574c' });
+  // 공휴일 → 그날 시작하는 일정(계획 → 애플) → 여러 날 이어지는 일정 순. 앞의 2개만 보이고 나머지는 +N.
+  const own = [], cont = [];
   for (const p of plansOn(k)) {
     const ci = Math.max(0, Math.min(PLAN_EDGE.length - 1, +p.color || 0));
-    out.push({ t: p.title || '', c: tEventInk(PLAN_EDGE[ci] || PLAN_EDGE[0]) });
+    (p.start === k ? own : cont).push({ t: p.title || '', c: tEventInk(PLAN_EDGE[ci] || PLAN_EDGE[0]) });
   }
   const names = appleCalNames();
-  for (const e of appleOn(k)) if (!isHolidayCal(e.calendar_name)) out.push({ t: e.title || '', c: tEventInk(appleCalColor(e.calendar_name, names)) });
-  return out;
+  for (const e of appleOn(k)) {
+    if (isHolidayCal(e.calendar_name)) continue;
+    const sp = appleSpan(e);
+    (sp && sp.sk === k ? own : cont).push({ t: e.title || '', c: tEventInk(appleCalColor(e.calendar_name, names)) });
+  }
+  return holidayOn(k).map(h => ({ t: h.title || '공휴일', c: '#e2574c' })).concat(own, cont);
 }
 function tDayCell(d, m, tk, sel) {
   const k = key(d), list = S.todos[k] || [];
