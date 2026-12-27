@@ -1008,21 +1008,21 @@ body.hasbg[data-theme="neu"] header #decoBtn{background:rgba(248,247,243,var(--c
 .tdtitlerow{display:flex;align-items:flex-start;gap:10px;padding:6px 0 4px}
 .tcheck.big{width:26px;height:26px;border-radius:9px;font-size:12px;margin-top:1px}
 .tdtitle{flex:1;min-width:0;font-size:1rem;font-weight:800;line-height:1.4;letter-spacing:-.02em;resize:none;border-bottom:1px solid #ECECEF;padding:2px 0 6px;min-height:34px;overflow:hidden}
-.tdsec{font-size:.68rem;font-weight:800;color:#8E8E94;letter-spacing:.02em;padding:14px 0 4px}
+.tdsec{font-size:.68rem;font-weight:800;color:#8E8E94;letter-spacing:.02em;padding:12px 0 4px}
 .tdsec small{font-weight:600;color:#B4B4BA;margin-left:4px}
 .tdsubs{display:flex;flex-direction:column}
 .tdsubadd{display:flex;align-items:center;gap:8px;padding:2px 0}
 .tdsubadd input{flex:1;min-width:0;height:34px;border-bottom:1px solid #E4E4E8;font-size:.8rem}
 .tdsubadd button{flex:none;font-size:.7rem;font-weight:700;color:#6E6B64;border:1px solid #E4E4E8;border-radius:99px;padding:5px 11px}
-.tdmemo{width:100%;min-height:64px;border-radius:12px;background:#F5F5F7;padding:10px 12px;font-size:.8rem;line-height:1.55;resize:vertical}
+.tdmemo{width:100%;min-height:64px;border-radius:12px;background:#F5F5F7;padding:10px 12px;font-size:.8rem;line-height:1.55;resize:none}
 .tdphoto{margin-top:2px}
-.tdphoto img{display:block;max-width:100%;max-height:240px;border-radius:12px;object-fit:cover;background:#F2F2F5}
+.tdphoto img{display:block;max-width:100%;max-height:200px;border-radius:12px;object-fit:cover;background:#F2F2F5}
 .tdphoto img.ph-missing{height:120px}
 .tdphoto-btns{display:flex;gap:8px;padding:8px 0 0}
 .tdphoto-btns button{flex:1;min-height:36px;border-radius:10px;border:1px solid #E4E4E8;font-size:.72rem;font-weight:700;color:#6E6B64}
 .tdphoto-btns .danger{color:#a25a5a;flex:0 0 96px}
 .tdphotoadd{display:block;width:100%;min-height:64px;border-radius:12px;border:1px dashed #D8D8DD;color:#8E8E94;font-size:.76rem;font-weight:600;background:#FCFCFD}
-.tddel{display:block;width:100%;margin-top:20px;min-height:40px;border-radius:12px;border:1px solid #F1D9D9;background:#FFF7F7;color:#a25a5a;font-size:.76rem;font-weight:700}
+.tddel{display:block;width:100%;margin-top:14px;min-height:40px;border-radius:12px;border:1px solid #F1D9D9;background:#FFF7F7;color:#a25a5a;font-size:.76rem;font-weight:700}
 
 /* ===== v32: 해빗 사진 인증 우표 ===== */
 .hphotos{display:flex;flex-direction:column;align-items:center;gap:10px;padding:2px 0 2px}
