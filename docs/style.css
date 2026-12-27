@@ -988,7 +988,7 @@ body.hasbg[data-theme="neu"] :is(.pcard,.pnote,.pcemo,.phead .pemo,.pchip,.pseg3
 body.home #page{padding-bottom:calc(3px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
 body.home #view{flex:1 0 auto;display:flex;flex-direction:column}
 body.home #view > .home-gap{flex:1 1 auto;min-height:18px;background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
-/* 카드 공통 지오메트리 (IMG_6443 기준: 좌우 12px · 카드 사이 7px · 안쪽 10/14/7px · 테두리 1px · 라운드 18px) */
+/* 카드 공통 지오메트리 (v35: 좌우 12px · 카드 사이 6px · 안쪽 9/14/6px(달력 8/14/3px) · 테두리 1px · 라운드 18px) */
 body.home #view > .sec,
 body.home #view > .hswipe{box-sizing:border-box;margin:6px 12px 0;border:1px solid transparent;border-radius:18px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 body.home #view > .sec{padding:9px 14px 6px}
