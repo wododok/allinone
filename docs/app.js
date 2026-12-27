@@ -101,8 +101,9 @@ const planForm = (k, p) => {
   return `<form class="plan" data-f="plan"><input type="hidden" name="id" value="${p ? esc(p.id) : ''}"><input name="t" placeholder="+ 일정" value="${esc(p?.title)}" required autocomplete="off"><textarea name="memo" rows="2" placeholder="메모">${esc(p?.memo)}</textarea><input type="date" name="start" value="${p ? esc(p.start) : k}" required aria-label="시작일"><input type="date" name="end" value="${p ? esc(p.end) : k}" required aria-label="종료일"><span class="swatches">${COLORS.map((c, i) => `<input type="radio" name="color" value="${i}" style="background:${c}" aria-label="색 ${i + 1}"${i === color ? ' checked' : ''}>`).join('')}</span><span class="pstyles">${PLAN_STYLES.map(([v, l]) => `<label><input type="radio" name="style" value="${v}"${planStyleOf(p || {}) === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</span><button class="ok">${p ? '저장' : '추가'}</button></form>`;
 };
 
-const todos = k => (S.todos[k] || []).map(t =>
-  `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span><button class="x" data-a="todoDel" data-d="${k}" data-v="${esc(t.id)}" aria-label="삭제">×</button></div>`).join('')
+/* v42: showDel=false인 곳(홈 #hswipe 'to do' 카드)은 오른쪽 × 삭제 버튼을 그리지 않는다. 데이/퀵 시트의 todos(k)는 기본 true 그대로 */
+const todos = (k, showDel = true) => (S.todos[k] || []).map(t =>
+  `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span>${showDel ? `<button class="x" data-a="todoDel" data-d="${k}" data-v="${esc(t.id)}" aria-label="삭제">×</button>` : ''}</div>`).join('')
   + `<form class="add" data-f="todo" data-d="${k}"><input name="t" placeholder="+ 할 일" enterkeyhint="done" autocomplete="off"></form>`;
 
 /* ---------- 해빗 엔진 ---------- */
@@ -1175,7 +1176,7 @@ const views = {
     return `<section class="sec compact">${head(`${EN[now.getMonth()]}' ${now.getFullYear()}`, '2 weeks', 'month')}${calendar(weekStart(now), 2, null, 2)}</section>
     <div class="home-gap" id="hgap" aria-hidden="true"></div>
     <div class="hswipe" id="hswipe">
-      <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}<div class="hbody">${todos(k)}</div></section>
+      <section class="sec hcol">${head('to do', `<b>${list.filter(t => t.done).length}</b> / ${list.length}`, 'todo')}<div class="hbody">${todos(k, false)}</div></section>
       <section class="sec hcol">${head('habit', hl.length ? `<b>${hdone}</b> / ${due}` : '', 'habit')}<div class="hbody">${habitsSmall(k)}</div></section>
       ${projectHomeSec()}
     </div>
