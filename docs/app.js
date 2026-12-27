@@ -1483,7 +1483,7 @@ function setBottomTint(bot) {
    화면 전체 높이는 100vh 프로브와 screen.height 둘 다에서 읽어 큰 값을 쓴다 — iOS 버전에 따라 screen.height가 짧게(innerHeight와 같게) 보고되면 v35 판별이 빠지기 때문. */
 let vhProbe = null;
 function vhProbeHeight() {
-  if (!vhProbe) {
+  if (!vhProbe || vhProbe.isConnected === false) { // DOM에서 떨어졌으면 다시 붙인다(0으로 읽히지 않게)
     if (!document.body) return 0;
     vhProbe = document.createElement('div');
     vhProbe.setAttribute('aria-hidden', 'true');
@@ -1508,6 +1508,14 @@ function markShortViewport() {
     on = miss >= 20 && miss <= 140;
   }
   html.classList.toggle('vshort', on);
+}
+/* v37 보정: iOS는 파일 선택기·시트 전환 직후 레이아웃 뷰포트 높이가 한참 늦게 정해진다(부팅 때와 같은 현상).
+   전환 순간의 잘못 읽힌 높이로 html.vshort가 꺼진 채 굳으면 v35처럼 홈 아래 여백이 다시 벌어지므로,
+   높이 판별과 행 스티커 자리를 몇 번 더 다시 잡는다. */
+function reflowShortViewport() {
+  markShortViewport();
+  if (curList) curList().forEach(place);
+  [250, 900, 1800].forEach(ms => setTimeout(() => { markShortViewport(); curList().forEach(place); }, ms));
 }
 const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
 function applyTheme() {
@@ -2185,7 +2193,13 @@ async function importBackup(file) {
     await DB.del('font'); await DB.del('bg');
     for (const [k, b] of blobs) await DB.set(k, b);
     S = migrate(data.state);
-    await save(); await applyFont(); await applyBg(); applyTheme(); closeSheet(); render();
+    await save();
+    // v37 보정: 백업을 불러온 직후에도 부팅과 똑같이 테마·배경·화면 높이 판별·스티커 자리를 다시 계산한다.
+    // 이전 배경의 하단 띠(--bg-bot)·상단 틴트(--top-tint)가 남지 않게 지우고 새 배경으로 다시 샘플링한다.
+    setBottomTint(null); setChromeTint(null);
+    await applyFont(); await applyBg(); applyTheme(); closeSheet(); render();
+    reflowShortViewport(); // html.vshort를 다시 잰다 — 백업 직후 v35처럼 아래 여백이 벌어지던 문제 방지
+    scheduleTodoPush(); // 복원된 오늘의 할 일을 위젯 스냅샷에도 바로 올린다 (save()에서 이미 예약됐어도 안전)
   } catch { alert('백업 파일을 읽지 못했어요.'); }
 }
 
@@ -2985,6 +2999,7 @@ $('#fBg').onchange = async e => {
   if (!img) return alert('사진을 읽지 못했어요.');
   await DB.set('bg', img.blob);
   await applyBg();
+  reflowShortViewport(); // v37 보정: 사진 선택기에서 돌아온 직후 화면 높이를 다시 잰다
 };
 $('#fBackup').onchange = e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; };
 $('#fFont').onchange = async e => {
@@ -2998,6 +3013,9 @@ $('#fFont').onchange = async e => {
 };
 addEventListener('resize', () => { markShortViewport(); curList().forEach(place); });
 if (globalThis.visualViewport && globalThis.visualViewport.addEventListener) globalThis.visualViewport.addEventListener('resize', () => markShortViewport());
+// v37 보정: 시트·파일 선택기에서 돌아온 직후 높이가 늦게 정해져도 다시 잡도록 지연 재확인
+addEventListener('resize', () => { setTimeout(reflowShortViewport, 320); });
+if (globalThis.visualViewport && globalThis.visualViewport.addEventListener) globalThis.visualViewport.addEventListener('resize', () => { setTimeout(reflowShortViewport, 320); });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
@@ -3016,6 +3034,7 @@ document.addEventListener('visibilitychange', () => {
   appleSync({ silent: true }); // 앱으로 돌아오면 애플 캘린더를 조용히 다시 불러온다 (30초 스로틀)
   quickExpenseSync(); // v37: 단축어로 넣은 지출도 조용히 가져온다 (30초 스로틀)
   scheduleTodoPush(); // v37: 날짜가 넘어갔으면 오늘의 할 일 스냅샷을 새 날짜로 올린다
+  reflowShortViewport(); // v37 보정: 파일 선택기·시트에서 돌아오면 화면 높이(html.vshort)를 다시 잰다
 });
 
 (async () => {
