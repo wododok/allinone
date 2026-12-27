@@ -1364,7 +1364,6 @@ function vhProbeHeight() {
 function isStandaloneApp() {
   const nav = navigator || {};
   if (nav.standalone === true) return true;
-  if (nav.standalone === false) return false;
   const mm = globalThis.matchMedia;
   return !!(mm && (mm('(display-mode: standalone)').matches || mm('(display-mode: fullscreen)').matches));
 }
