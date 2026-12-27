@@ -987,15 +987,15 @@ body.hasbg[data-theme="neu"] :is(.pcard,.pnote,.pcemo,.phead .pemo,.pchip,.pseg3
    카드의 박스 모델(여백·패딩·테두리 두께·라운드)은 세 모드가 완전히 같고, 테마/배경은 색·그림자만 바꾼다. */
 body.home #page{padding-bottom:calc(3px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
 body.home #view{flex:1 0 auto;display:flex;flex-direction:column}
-body.home #view > .home-gap{flex:1 1 auto;min-height:36px;background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
+body.home #view > .home-gap{flex:1 1 auto;min-height:20px;background:none;border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;pointer-events:none}
 /* 카드 공통 지오메트리 (IMG_6443 기준: 좌우 12px · 카드 사이 7px · 안쪽 10/14/7px · 테두리 1px · 라운드 18px) */
 body.home #view > .sec,
-body.home #view > .hswipe{box-sizing:border-box;margin:7px 12px 0;border:1px solid transparent;border-radius:18px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-body.home #view > .sec{padding:10px 14px 7px}
+body.home #view > .hswipe{box-sizing:border-box;margin:6px 12px 0;border:1px solid transparent;border-radius:18px;background:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.home #view > .sec{padding:9px 14px 6px}
 body.home #view > .sec:first-child{margin-top:5px}
-body.home #view > .sec.compact{padding:10px 14px 5px}
-body.home #view > .hswipe{--hpad:12px;--hgap:16px;padding:10px var(--hpad) 2px}
-body.home #view > .hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);margin:0;padding:9px 0 2px;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.home #view > .sec.compact{padding:9px 14px 4px}
+body.home #view > .hswipe{--hpad:12px;--hgap:16px;padding:8px var(--hpad) 2px}
+body.home #view > .hswipe > .sec{flex:0 0 calc((100% - var(--hgap)) / 2);margin:0;padding:7px 0 2px;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 /* 표면 1: 소프트 뉴모피즘(배경 사진 없음) */
 body.home[data-theme="neu"] #view > .sec,
 body.home[data-theme="neu"] #view > .hswipe{background:var(--paper);border-color:rgba(255,255,255,.55);box-shadow:var(--neu-up)}
@@ -1088,3 +1088,20 @@ body.hasbg .tstrip,body.hasbg .tcats{background:rgba(252,251,249,var(--card-a,.7
 /* 소프트 뉴모피즘에서도 할 일 추가 입력칸은 둥근 칸 + 좌우 여백 12px 유지 */
 body[data-theme="neu"] .tadd input{height:38px;padding:0 12px;border-color:transparent;border-radius:10px;outline:none}
 body[data-theme="neu"] .tadd input:focus{border-color:rgba(30,30,30,.28)}
+
+/* ===== v35: 홈 한 화면 맞춤(아이폰 안전 영역 포함) · 하단 띠를 배경 사진 아래색으로 · 완료 글씨 가독성 ===== */
+/* 아이폰 홈 화면 웹앱(standalone, black-translucent): iOS 26은 레이아웃 뷰포트가 화면 맨 아래(홈 인디케이터 구간)를 뺀 채 짧게 잡히고,
+   그 아래 띠는 OS가 html/body 배경색으로 채운다. 배경 사진을 쓰면 JS가 사진 맨 아래 띠의 평균색을 --bg-bot에 넣어
+   흰 종이(#FCFBF9) 띠 대신 사진 아래색이 이어지게 한다. */
+html.hasbg,html.hasbg body{background-color:var(--bg-bot,#FCFBF9)}
+/* 레이아웃 뷰포트가 이미 화면 아래(홈 인디케이터)를 빼고 짧게 잡힌 기기(html.vshort)에서는 홈 아래 안전 영역 여백을 겹쳐 주지 않는다 */
+html.vshort body.home #page{padding-bottom:3px}
+/* 홈 카드 안쪽 세로 여백을 조금 더 조여 — 아이폰 안전 영역(위 45–62px·아래 34px)이 있어도 가계부 입력칸까지 한 화면에 들어오게 */
+body.home #view .head{padding-bottom:5px;margin-bottom:4px}
+body.home #hswipe .row{min-height:32px;padding:2px 0}
+body.home #hswipe .add{min-height:32px}
+body.home #view textarea.diary{min-height:76px}
+body.home #view > .sec:last-child .mtx{min-height:34px;padding:5px 0}
+body.home #view .mquick{padding:4px 0}
+/* 완료한 할 일 글씨가 바다 사진 위에서도 읽히게(할 일 페이지 .trow.done과 같은 톤) */
+body.hasbg #hswipe .row .grow.done{color:rgba(30,30,30,.62)}

@@ -1312,6 +1312,47 @@ async function sampleBgTop(url, veilA) {
     return { rgb, lum: rgb[0] * .299 + rgb[1] * .587 + rgb[2] * .114 };
   } catch { return null; }
 }
+/* v35: iOS 홈 화면 웹앱은 화면 맨 아래(홈 인디케이터) 구간을 레이아웃 뷰포트 밖에 두고 그 띠를 html/body 배경색으로 채운다.
+   배경 사진을 쓰면 사진 맨 아래에 보이는 가로 띠(가운데 크롭, 사진 높이의 4%)의 평균색을 --bg-bot에 넣어 흰 띠 대신 사진 아래색이 이어지게 한다. */
+async function sampleBgBottom(url, veilA) {
+  try {
+    const img = new Image();
+    const done = await new Promise(resolve => {
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    });
+    if (!done) return null;
+    const sw = img.naturalWidth || img.width || 0, sh = img.naturalHeight || img.height || 0;
+    if (!sw || !sh) return null;
+    const vw = +(globalThis.innerWidth || 390), vh = +(globalThis.innerHeight || 844);
+    const cw = Math.min(sw, Math.max(1, Math.round(sh * vw / vh))), bh = Math.max(1, Math.round(sh * .04));
+    const c = document.createElement('canvas'); c.width = 16; c.height = 1;
+    const x = c.getContext && c.getContext('2d');
+    if (!x) return null;
+    x.drawImage(img, Math.max(0, Math.round((sw - cw) / 2)), Math.max(0, sh - bh), cw, bh, 0, 0, 16, 1);
+    const d = x.getImageData(0, 0, 16, 1).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4, va = Math.max(0, Math.min(1, +veilA || 0));
+    const mix = (v, p) => Math.round(v / n * (1 - va) + p * va);
+    return { rgb: [mix(r, 252), mix(g, 251), mix(b, 249)] };
+  } catch { return null; }
+}
+function setBottomTint(bot) {
+  const html = document.documentElement;
+  if (!bot || !bot.rgb) { html.style.removeProperty('--bg-bot'); return; }
+  html.style.setProperty('--bg-bot', `rgb(${bot.rgb.join(',')})`);
+}
+/* v35: 레이아웃 뷰포트가 화면 아래(홈 인디케이터 구간)를 빼고 짧게 잡히는 iOS 홈 화면 웹앱인지(html.vshort).
+   그때는 홈 아래 안전 영역 여백을 한 번 더 주면 빈 자리가 생기므로 padding-bottom을 3px로 줄인다. */
+function markShortViewport() {
+  const nav = navigator || {}, html = document.documentElement;
+  const standalone = nav.standalone === true || (nav.standalone === undefined && !!(globalThis.matchMedia && globalThis.matchMedia('(display-mode: standalone)').matches));
+  const scr = globalThis.screen && globalThis.screen.height ? globalThis.screen.height : 0;
+  const miss = scr - (+(globalThis.innerHeight || 0));
+  html.classList.toggle('vshort', !!(standalone && miss >= 20 && miss <= 140));
+}
 const themeOf = () => (S.theme === 'neu' ? 'neu' : 'flat');
 function applyTheme() {
   if (themeOf() === 'neu') document.body.dataset.theme = 'neu';
@@ -1326,8 +1367,9 @@ async function applyBg() {
 function paintBg() {
   const app = $('#app'), body = document.body, mode = bgModeOf(), alpha = bgAlphaOf();
   body.classList.toggle('hasbg', !!bgUrl);
+  document.documentElement.classList.toggle('hasbg', !!bgUrl);
   if (bgUrl) body.dataset.bg = mode; else delete body.dataset.bg;
-  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); bgTintSeq++; setChromeTint(null); return; }
+  if (!bgUrl) { app.style.setProperty('--bg-img', 'none'); bgTintSeq++; setChromeTint(null); setBottomTint(null); return; }
   // card: 원본 그대로(베일 5%), blur: 블러+따뜻한 톤, full: 앱 종이색으로 고르게 덮기
   const veilA = mode === 'full' ? alpha / 100 : mode === 'blur' ? Math.min(.72, alpha / 100 * .58) : .05;
   const veil = `rgba(252,251,249,${veilA.toFixed(2)})`;
@@ -1338,6 +1380,7 @@ function paintBg() {
   app.style.setProperty('--card-blur', '8px');
   const seq = ++bgTintSeq;
   sampleBgTop(bgUrl, veilA).then(top => { if (seq === bgTintSeq) setChromeTint(top || null); });
+  sampleBgBottom(bgUrl, veilA).then(bot => { if (seq === bgTintSeq) setBottomTint(bot); });
 }
 const bgModeOf = () => (['card', 'blur', 'full'].includes(S.bgMode) ? S.bgMode : 'card');
 const bgBlurOf = () => Math.max(0, Math.min(20, S.bgBlur != null && S.bgBlur !== '' && Number.isFinite(+S.bgBlur) ? +S.bgBlur : 8));
@@ -2795,7 +2838,7 @@ $('#fFont').onchange = async e => {
   else { if (old) await DB.set('font', old); else await DB.del('font'); await applyFont(); alert('글꼴 파일을 읽지 못했어요.'); }
   refresh();
 };
-addEventListener('resize', () => curList().forEach(place));
+addEventListener('resize', () => { markShortViewport(); curList().forEach(place); });
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) { const pick = lastEmojiOf(el.value); if (pick !== el.value) el.value = pick; }
@@ -2817,7 +2860,7 @@ document.addEventListener('visibilitychange', () => {
 (async () => {
   try { S = migrate(await DB.get('state')); }
   catch { $('#view').textContent = '저장소를 열지 못했어요. 앱을 완전히 닫았다가 다시 열어 주세요.'; return; }
-  await applyFont(); await applyBg(); applyTheme(); render();
+  await applyFont(); await applyBg(); applyTheme(); markShortViewport(); render();
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
   // 첫 화면을 그린 뒤 조용히 애플 캘린더를 다시 불러온다 — 화면 그리기를 막지 않도록 다음 틱에
