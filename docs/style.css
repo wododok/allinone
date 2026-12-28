@@ -80,7 +80,7 @@ body.month #view{height:100%;display:flex;flex-direction:column}
 .check{width:15px;height:15px;border:1px solid var(--ink);border-radius:99px;flex:none;font-size:9px;line-height:13px;text-align:center}
 .check.on{background:var(--ink);color:#fff}
 .done{text-decoration:line-through;color:var(--faint)}
-.x{color:var(--faint);padding:4px 2px;flex:none}
+/* v44: 텍스트 행 옆 × 삭제 버튼(.x) 전부 제거 */
 .add{display:flex;gap:8px;min-height:36px;align-items:center}
 .add input{flex:1;width:100%}
 .mark{width:22px;height:22px;flex:none;font-size:.8rem;background:#eceae3;color:var(--sub)}
@@ -356,7 +356,14 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tgtext{flex:1;min-width:0;display:block}
 .trow .tt{display:block;font-size:.86rem;line-height:1.42;overflow-wrap:anywhere;letter-spacing:-.01em}
 .trow .tmemo{display:block;font-size:.68rem;color:#98989E;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+/* v44: 완료 취소선은 제목 글씨(.tt)에만 — 행에 .done이 붙어 오른쪽 ⋯ 버튼까지 관통하던 문제 수정 */
+.trow.done{text-decoration:none;color:var(--ink)}
+.trow.done .tmore,.trow.done .tcheck{text-decoration:none}
 .trow.done .tt{color:#B9B9BF;text-decoration:line-through}
+/* v44: 더블탭으로 인한 확대를 막고, 제목 더블탭·더블클릭 → 인라인 편집 입력칸 */
+.trow .tgrow,.trow .tt,.tinline{touch-action:manipulation}
+.trow .tgrow.tediting{padding:2px 0 1px}
+.tinline{flex:1;width:100%;min-width:0;height:30px;padding:0 0 2px;border-bottom:1px solid var(--ink);background:transparent;color:var(--ink);font-size:.86rem;line-height:1.42;letter-spacing:-.01em;caret-color:var(--ink)}
 /* v34: 배경 사진 위에서도 완료한 할 일 글씨가 읽히게 */
 body.hasbg .trow.done .tt{color:rgba(30,30,30,.62)}
 .tthumb{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:none;background:#ECECEF;box-shadow:0 0 0 1px rgba(30,30,30,.05)}
@@ -367,10 +374,12 @@ body.hasbg .trow.done .tt{color:rgba(30,30,30,.62)}
 .tsub{display:flex;align-items:flex-start;gap:8px;min-height:28px;padding:3px 0}
 .tsub-check{width:17px;height:17px;border-radius:50%;background:transparent;border:1.6px solid rgba(30,30,30,.24);flex:none;font-size:9.5px;font-weight:900;line-height:1;color:transparent;display:inline-flex;align-items:center;justify-content:center;padding:0;margin-top:2px;box-sizing:border-box}
 .tsub-check.on{border-color:transparent;color:#1E1E1E}
-.tsub-text{flex:1;min-width:0;font-size:.79rem;line-height:1.45;overflow-wrap:anywhere;color:#3A3A3E}
+.tsub-text{flex:1;min-width:0;font-size:.79rem;line-height:1.45;overflow-wrap:anywhere;color:#3A3A3E;text-align:left;padding:0}
 .tsub.on .tsub-text{color:#B0B0B6;text-decoration:line-through}
 body.hasbg .tsub.on .tsub-text{color:rgba(30,30,30,.58)}
-.tsub-del{width:22px;height:24px;color:#C0C0C6;font-size:.85rem;line-height:1;flex:none;padding:0}
+/* v44: 하위 할 일 옆 × 제거 — 글씨를 누르면 펼처지는 '이 하위 할 일 삭제' */
+.tsubacts{display:flex;justify-content:flex-end;padding:0 0 6px}
+.tsubdelb{font-size:.7rem;font-weight:700;color:#a25a5a;padding:4px 2px;min-height:30px;flex:none}
 .tempty-row{color:#B0B0B6;font-size:.72rem;padding:6px 0 10px}
 .tcatAdd{display:block;width:calc(100% - var(--pad) * 2);margin:8px var(--pad) 14px;min-height:40px;border:1px dashed #D4D4DA;border-radius:99px;color:#8E8E94;font-size:.76rem;font-weight:600}
 .tmenu{padding:4px 0 8px}
@@ -580,6 +589,8 @@ body.hasbg .tsub.on .tsub-text{color:rgba(30,30,30,.58)}
 .mp-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line);min-height:44px}
 .mp-row input{flex:1;min-width:0;height:38px;font-size:.84rem}
 .mp-row button{width:30px;height:34px;font-size:.86rem;color:var(--sub);flex:none}
+/* v44: 분류·자산 편집 행의 × 대신 글자 버튼 '삭제' */
+.mp-row .mp-del{width:auto;padding:0 4px;font-size:.68rem;font-weight:700;color:#a25a5a}
 .mp-row button:disabled{opacity:.25}
 .mp-add{display:block;width:100%;min-height:40px;margin-top:10px;border:1px dashed var(--faint);border-radius:10px;font-size:.74rem;font-weight:700;color:var(--sub)}
 
@@ -910,7 +921,8 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 .pstext span{font-size:.84rem;line-height:1.35;overflow-wrap:anywhere}
 .pstep.on .pstext span{color:var(--faint);text-decoration:line-through}
 .pstext small{font-size:.66rem;color:var(--sub);line-height:1.4;overflow-wrap:anywhere}
-.psdel{width:26px;height:28px;color:var(--faint);font-size:.9rem;flex:none;padding:0}
+/* v44: 단계 옆 × 제거 — 단계 편집을 열면 '단계 삭제' 버튼이 보인다 */
+.pstepdelb{flex:none;font-size:.68rem;font-weight:700;color:#a25a5a;padding:4px 4px;min-height:30px}
 .pstepedit{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 0 8px 29px}
 .pstepedit input{flex:1 1 100%;height:32px;border-bottom:1px solid var(--line);font-size:.78rem;min-width:0}
 .pstepedit input#pstepMemoInput{flex:1;border-bottom-color:var(--ink)}
@@ -930,12 +942,15 @@ body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter butt
 .plog input[type=date]{flex:0 0 112px;height:32px;border-bottom:1px solid var(--line);font-size:.72rem;color:var(--sub);padding:0}
 .plog input[name=text]{flex:1 1 90px}
 .plogs{padding:0 var(--pad)}
-.plogrow{display:flex;align-items:flex-start;gap:8px;min-height:34px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.76rem}
+.plogrow{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:34px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:.76rem;text-align:left}
+.plogitem:last-child .plogrow{border-bottom:0}
 .plogrow:last-child{border-bottom:0}
 .plogrow b{flex:none;font-size:.66rem;font-weight:800;color:var(--sub);font-variant-numeric:tabular-nums;padding-top:1px}
 .plogrow b::after{content:'·';margin-left:6px;color:var(--faint);font-weight:400}
 .plogrow span{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.45}
-.plogdel{flex:none;width:22px;height:24px;color:var(--faint);font-size:.88rem;padding:0;line-height:1}
+/* v44: 기록 옆 × 제거 — 기록을 누르면 펼처지는 '이 기록 삭제' */
+.plogacts{display:flex;justify-content:flex-end;padding:0 0 6px}
+.plogdelb{font-size:.7rem;font-weight:700;color:#a25a5a;padding:4px 2px;min-height:30px;flex:none}
 .ptempty{padding:8px 0 6px;font-size:.74rem;color:var(--faint);line-height:1.6}
 .ptempty.sm{padding:4px 0 8px;font-size:.7rem}
 .pnote{margin:10px var(--pad) 0;padding:9px 11px;background:#EFECE4;border-radius:10px;font-size:.76rem;color:var(--sub);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}

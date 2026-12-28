@@ -17,7 +17,10 @@ const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todo
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null, photoTarget = null;
-let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projQuickAdd = true;
+let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projLogOpen = null, projQuickAdd = true;
+/* v44: 하위 할 일 삭제 펼침 · 할 일 제목 인라인 편집(더블탭·더블클릭) 상태 */
+let subOpen = null, tEdit = null, tTapT = 0, tTapSig = '';
+const TODO_TAP_DELAY = 250;
 const urls = {};
 // 저장할 때마다 오늘의 할 일 스냅샷(위젯용)이 달라졌는지 보고, 달라졌을 때만 잠시 뒤 조용히 올린다(v37)
 // v43: 클라우드 텍스트 자동 백업(app_backup)도 저장할 때마다 5초 디바운스로 예약한다(내용이 그대로면 안 올림)
@@ -95,16 +98,18 @@ function calendar(start, weeks, month, max = 3) {
   }
   return h;
 }
-const planRows = list => list.map(p => `<div class="row pad"><span class="bar" style="background:${COLORS[p.color] || COLORS[0]}"></span><span class="grow">${esc(p.title)}<small>${range(p)}${p.memo ? ' · ' + esc(p.memo) : ''}</small></span><button class="x" data-a="planDel" data-v="${esc(p.id)}" aria-label="일정 삭제">×</button></div>`).join('');
+/* v44: 일정 행 옆 × 삭제 버튼 제거 — 행을 누르면 일정 팝오버(수정·삭제)가 열린다 */
+const planRows = list => list.map(p => `<button type="button" class="row pad" data-a="plan" data-v="${esc(p.id)}" aria-label="${esc(p.title)} 일정 메뉴"><span class="bar" style="background:${COLORS[p.color] || COLORS[0]}"></span><span class="grow">${esc(p.title)}<small>${range(p)}${p.memo ? ' · ' + esc(p.memo) : ''}</small></span></button>`).join('');
 const range = p => `${date(p.start).getMonth() + 1}/${date(p.start).getDate()}${p.end > p.start ? ` – ${date(p.end).getMonth() + 1}/${date(p.end).getDate()}` : ''}`;
 const planForm = (k, p) => {
   const color = p ? p.color : S.plans.length % COLORS.length;
   return `<form class="plan" data-f="plan"><input type="hidden" name="id" value="${p ? esc(p.id) : ''}"><input name="t" placeholder="+ 일정" value="${esc(p?.title)}" required autocomplete="off"><textarea name="memo" rows="2" placeholder="메모">${esc(p?.memo)}</textarea><input type="date" name="start" value="${p ? esc(p.start) : k}" required aria-label="시작일"><input type="date" name="end" value="${p ? esc(p.end) : k}" required aria-label="종료일"><span class="swatches">${COLORS.map((c, i) => `<input type="radio" name="color" value="${i}" style="background:${c}" aria-label="색 ${i + 1}"${i === color ? ' checked' : ''}>`).join('')}</span><span class="pstyles">${PLAN_STYLES.map(([v, l]) => `<label><input type="radio" name="style" value="${v}"${planStyleOf(p || {}) === v ? ' checked' : ''}><span>${l}</span></label>`).join('')}</span><button class="ok">${p ? '저장' : '추가'}</button></form>`;
 };
 
-/* v42: showDel=false인 곳(홈 #hswipe 'to do' 카드)은 오른쪽 × 삭제 버튼을 그리지 않는다. 데이/퀵 시트의 todos(k)는 기본 true 그대로 */
-const todos = (k, showDel = true) => (S.todos[k] || []).map(t =>
-  `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span>${showDel ? `<button class="x" data-a="todoDel" data-d="${k}" data-v="${esc(t.id)}" aria-label="삭제">×</button>` : ''}</div>`).join('')
+/* v44: 텍스트 행 옆 × 삭제 버튼 제거. rowTap=true(데이·퀵 시트)면 할 일 글씨를 누를 때 상세 시트(tOpen)가 열리고,
+   상세 시트의 '이 할 일 삭제'로 삭제한다. 홈 #hswipe 'to do' 카드(rowTap=false)는 글씨만 표시한다 */
+const todos = (k, rowTap = true) => (S.todos[k] || []).map(t =>
+  `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button>${rowTap ? `<button type="button" class="grow${t.done ? ' done' : ''}" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히">${esc(t.t)}</button>` : `<span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span>`}</div>`).join('')
   + `<form class="add" data-f="todo" data-d="${k}"><input name="t" placeholder="+ 할 일" enterkeyhint="done" autocomplete="off"></form>`;
 
 /* ---------- 해빗 엔진 ---------- */
@@ -382,15 +387,54 @@ const catOf = t => (t.cat && S.todoCats.some(c => c.id === t.cat)) ? t.cat : S.t
 const tCatOf = t => S.todoCats.find(c => c.id === catOf(t)) || S.todoCats[0];
 const tToneOf = t => { const c = tCatOf(t); return TONES[c.tone] || TONES[0]; };
 const tSubs = t => (t && Array.isArray(t.subtasks) ? t.subtasks : []);
+/* ---------- v44: 할 일 제목 더블탭·더블클릭 인라인 편집 ---------- */
+function cancelTodoTap() { if (tTapT) { clearTimeout(tTapT); tTapT = 0; } tTapSig = ''; }
+function tInlineOpen(k, id) {
+  const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return false;
+  cancelTodoTap(); tEdit = { k, id };
+  render();
+  const inp = $('#tInlineInput');
+  if (inp) {
+    // v40 iOS 규칙: 두 번째 탭의 click 스택 안에서 동기 focus → 키보드가 바로 올라온다
+    try { if (inp.focus) inp.focus({ preventScroll: true }); } catch { try { if (inp.focus) inp.focus(); } catch {} }
+    try { if (inp.setSelectionRange) inp.setSelectionRange(String(inp.value || '').length, String(inp.value || '').length); } catch {}
+    try { if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); } catch {}
+  }
+  return true;
+}
+function tInlineFinish(el, commit) {
+  if (!tEdit) return false;
+  const { k, id } = tEdit; tEdit = null;
+  const t = (S.todos[k] || []).find(x => x.id === id);
+  const val = el && el.value != null ? String(el.value).trim() : '';
+  if (commit && t && val && val !== t.t) { t.t = val; save(); refresh(); return true; }
+  refresh(); // 취소(Escape)·빈 값·변경 없음 → 원래 제목 그대로 복원(할 일을 지우지 않는다)
+  return false;
+}
+function tInlineBlur(el) {
+  if (!tEdit) return false;
+  const { k, id } = tEdit; tEdit = null;
+  const t = (S.todos[k] || []).find(x => x.id === id);
+  const val = el && el.value != null ? String(el.value).trim() : '';
+  let changed = false;
+  if (t && val && val !== t.t) { t.t = val; save(); changed = true; }
+  setTimeout(refresh, 180); // 방금 탭한 체크박스·⋯ click(touchend 뒤)이 끝난 뒤 다시 그린다 — 0ms면 mousedown blur 직후 DOM이 바뀌어 탭이 유실됨
+  return changed;
+}
 function todoRow(t, k) {
   const tone = tToneOf(t), ink = toneInk(tone), subs = tSubs(t);
   const memo = String(t.memo || '').trim();
   const memoSnip = memo ? memo.split(/\r?\n/)[0] : '';
   const pid = t.photoId ? String(t.photoId) : '';
-  return `<div class="trow${t.done ? ' done' : ''}">
+  const editing = !!(tEdit && tEdit.k === k && tEdit.id === t.id);
+  const thumb = pid ? `<img class="tthumb" data-photo="${esc(pid)}" alt="사진 인증">` : '';
+  const main = editing
+    ? `<div class="tgrow tediting" data-d="${k}" data-v="${esc(t.id)}"><span class="tgtext"><input type="text" id="tInlineInput" class="tinline" value="${esc(t.t)}" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false"></span>${thumb}</div>`
+    : `<button type="button" class="tgrow" data-a="tTap" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히"><span class="tgtext"><span class="tt">${esc(t.t)}</span>${memoSnip ? `<small class="tmemo">${esc(memoSnip)}</small>` : ''}</span>${thumb}</button>`;
+  return `<div class="trow${t.done ? ' done' : ''}${editing ? ' editing' : ''}" data-d="${k}" data-v="${esc(t.id)}">
     <button type="button" class="tcheck${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} ${t.done ? '완료 취소' : '완료'}"${t.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button>
     <div class="tmain">
-      <button type="button" class="tgrow" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히"><span class="tgtext"><span class="tt">${esc(t.t)}</span>${memoSnip ? `<small class="tmemo">${esc(memoSnip)}</small>` : ''}</span>${pid ? `<img class="tthumb" data-photo="${esc(pid)}" alt="사진 인증">` : ''}</button>
+      ${main}
       ${subs.length ? `<div class="tsubs">${subs.map(s => `<div class="tsub${s.done ? ' on' : ''}"><button type="button" class="tsub-check${s.done ? ' on' : ''}" data-a="tSubToggle" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}"${s.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button><span class="tsub-text">${esc(s.text)}</span></div>`).join('')}</div>` : ''}
     </div>
     <button type="button" class="tmore" data-a="tMenu" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 더보기">⋯</button>
@@ -970,7 +1014,7 @@ function mPickPanel() {
   const cur = isPay ? (tgt.pay || '') : (tgt.cat || '');
   const titleTx = isPay ? '자산' : '분류';
   const body = mPickEdit
-    ? `<div class="mpick-edit">${list.map((c, i) => `<div class="mp-row"><input value="${esc(c.name)}" data-me="${i}" aria-label="${titleTx} 이름" autocomplete="off"><button type="button" data-a="mPickUp" data-v="${i}" aria-label="위로"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-a="mPickDown" data-v="${i}" aria-label="아래로"${i === list.length - 1 ? ' disabled' : ''}>↓</button><button type="button" data-a="mPickDel" data-v="${i}" aria-label="삭제">×</button></div>`).join('')}<button type="button" class="mp-add" data-a="mPickAdd">＋ ${titleTx} 추가</button></div>`
+    ? `<div class="mpick-edit">${list.map((c, i) => `<div class="mp-row"><input value="${esc(c.name)}" data-me="${i}" aria-label="${titleTx} 이름" autocomplete="off"><button type="button" data-a="mPickUp" data-v="${i}" aria-label="위로"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-a="mPickDown" data-v="${i}" aria-label="아래로"${i === list.length - 1 ? ' disabled' : ''}>↓</button><button type="button" class="mp-del" data-a="mPickDel" data-v="${i}" aria-label="삭제">삭제</button></div>`).join('')}<button type="button" class="mp-add" data-a="mPickAdd">＋ ${titleTx} 추가</button></div>`
     : `<div class="mpick-grid">${list.map(c => `<button type="button" class="mpick-cell${c.id === cur ? ' on' : ''}" data-a="mPickSel" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`;
   return `<div class="mpick-back" data-a="mPickClose"></div><div class="mpick" role="dialog" aria-label="${titleTx} 선택"><div class="mpick-h"><b>${titleTx}</b><span>${mPickEdit ? '<button type="button" class="mpick-done" data-a="mPickEdit">완료</button>' : `<button type="button" class="mpick-pen" data-a="mPickEdit" aria-label="편집">${MONEY_PENCIL}</button>`}<button type="button" data-a="mPickClose" aria-label="닫기">×</button></span></div>${body}</div>`;
 }
@@ -1163,11 +1207,11 @@ function pStepHtml(p, s) {
   return `<div class="pstep${s.done ? ' on' : ''}">
     <button type="button" class="pscheck${s.done ? ' on' : ''}" data-a="projStepToggle" data-p="${esc(p.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}">✓</button>
     <button type="button" class="pstext" data-a="projStepOpen" data-p="${esc(p.id)}" data-v="${esc(s.id)}"><span>${esc(s.text)}</span>${s.memo ? `<small>${esc(s.memo)}</small>` : ''}</button>
-    <button type="button" class="psdel" data-a="projStepDel" data-p="${esc(p.id)}" data-v="${esc(s.id)}" aria-label="단계 삭제">×</button>
     ${open ? `<form class="pstepedit" data-f="projStepEdit" data-p="${esc(p.id)}" data-v="${esc(s.id)}">
       <input name="text" value="${esc(s.text)}" placeholder="할 일" aria-label="단계 이름" autocomplete="off" required>
       <input name="memo" id="pstepMemoInput" value="${esc(s.memo || '')}" placeholder="간단 메모 (예: 640점 나옴!)" aria-label="단계 메모" autocomplete="off" enterkeyhint="done">
       <button type="submit" class="pgo">저장</button>
+      <button type="button" class="pstepdelb" data-a="projStepDel" data-p="${esc(p.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} 단계 삭제">단계 삭제</button>
     </form>` : ''}
   </div>`;
 }
@@ -1205,7 +1249,7 @@ function projDetailSheet(id) {
       <button type="submit" class="pgo">추가</button>
     </form>`;
   const logsHtml = `<div class="psec-t">기록 <small>${logs.length}</small></div>
-    ${logs.length ? `<div class="plogs">${logs.map(l => `<div class="plogrow"><b>${mdot(l.date)}</b><span>${esc(l.text)}</span><button type="button" class="plogdel" data-a="projLogDel" data-p="${esc(p.id)}" data-v="${esc(l.id)}" aria-label="기록 삭제">×</button></div>`).join('')}</div>` : '<div class="ptempty sm" style="padding-inline:var(--pad)">아직 기록이 없어요.</div>'}`;
+    ${logs.length ? `<div class="plogs">${logs.map(l => { const lo = projLogOpen === l.id; return `<div class="plogitem${lo ? ' open' : ''}"><button type="button" class="plogrow" data-a="projLogOpen" data-p="${esc(p.id)}" data-v="${esc(l.id)}" aria-label="${esc(l.text)} 기록 자세히"><b>${mdot(l.date)}</b><span>${esc(l.text)}</span></button>${lo ? `<div class="plogacts"><button type="button" class="plogdelb" data-a="projLogDel" data-p="${esc(p.id)}" data-v="${esc(l.id)}">이 기록 삭제</button></div>` : ''}</div>`; }).join('')}</div>` : '<div class="ptempty sm" style="padding-inline:var(--pad)">아직 기록이 없어요.</div>'}`;
   return `<div class="phead"><span class="pemo">${esc(pEmoji(p))}</span><div class="phead-t"><b>${esc(p.title)}</b><small>${esc(sub)}</small></div><button type="button" data-a="close">닫기</button></div>
     <div class="pseg3">${P_STATUS_KEYS.map(k => `<button type="button" class="${st === k ? 'on' : ''}" data-a="projStatus" data-v="${k}" data-p="${esc(p.id)}">${P_STATUS[k]}</button>`).join('')}</div>
     ${body}${logForm}${logsHtml}
@@ -1360,6 +1404,9 @@ const allStickers = () => [...S.stickers, ...Object.values(S.decos || {}).flat()
 
 function render() {
   hidePop();
+  // v44: 할 일 인라인 편집은 #todo의 그 날짜 행에서만 유효 — 다른 탭·다른 날짜로 가면 원래 글씨로 돌아간다
+  if (tEdit && (tab !== 'todo' || tEdit.k !== key(cursor))) tEdit = null;
+  if (tab !== 'todo') cancelTodoTap();
   const v = $('#view');
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
@@ -1379,7 +1426,7 @@ function render() {
 /* ---------- 시트 ---------- */
 let sheet = null;
 function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); hydratePhotos(); }
-function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; photoTarget = null; }
+function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; projLogOpen = null; subOpen = null; photoTarget = null; }
 function refresh() { render(); if (sheet) { $('#panel').innerHTML = sheet(); hydratePhotos(); } }
 
 /* ---------- v37: 해시 라우트 — 위젯 링크(allinone/#todo)로 열면 그 화면 바로 열기 ---------- */
@@ -1844,7 +1891,7 @@ function todoDetailSheet(k, id) {
       <textarea class="tdtitle" rows="1" data-i="todoTitle" data-d="${k}" data-v="${esc(t.id)}" placeholder="할 일" aria-label="할 일 내용" autocomplete="off">${esc(t.t)}</textarea>
     </div>
     <div class="tdsec">하위 할 일 <small>${sd}/${subs.length}</small></div>
-    <div class="tdsubs">${subs.map(s => `<div class="tsub${s.done ? ' on' : ''}"><button type="button" class="tsub-check${s.done ? ' on' : ''}" data-a="tSubToggle" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}"${s.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button><span class="tsub-text">${esc(s.text)}</span><button type="button" class="tsub-del" data-a="tSubDel" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="하위 할 일 삭제">×</button></div>`).join('')}</div>
+    <div class="tdsubs">${subs.map(s => { const so = subOpen === s.id; return `<div class="tsubitem${so ? ' open' : ''}"><div class="tsub${s.done ? ' on' : ''}"><button type="button" class="tsub-check${s.done ? ' on' : ''}" data-a="tSubToggle" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} ${s.done ? '완료 취소' : '완료'}"${s.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button><button type="button" class="tsub-text" data-a="tSubOpen" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}" aria-label="${esc(s.text)} 자세히">${esc(s.text)}</button></div>${so ? `<div class="tsubacts"><button type="button" class="tsubdelb" data-a="tSubDel" data-d="${k}" data-t="${esc(t.id)}" data-v="${esc(s.id)}">이 하위 할 일 삭제</button></div>` : ''}</div>`; }).join('')}</div>
     <form class="tdsubadd" data-f="todoSubAdd" data-d="${k}" data-v="${esc(t.id)}"><input name="text" id="tSubAddInput" placeholder="+ 하위 할 일" autocomplete="off" enterkeyhint="done" required><button type="submit">추가</button></form>
     <div class="tdsec">간단 메모</div>
     <textarea class="tdmemo" data-i="todoMemo" data-d="${k}" data-v="${esc(t.id)}" rows="3" placeholder="간단 메모 (예: 사과 두 개 사기)" autocomplete="off">${esc(t.memo || '')}</textarea>
@@ -2645,16 +2692,27 @@ const actions = {
     if (S.todoCollapsed) delete S.todoCollapsed[v];
     save(); closeSheet(); render(); toast('카테고리를 삭제했어요');
   },
-  tToggle(v, el) { const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return; t.done = !t.done; save(); refresh(); },
-  tOpen(v, el) { showSheet(() => todoDetailSheet(el.dataset.d, v)); },
+  tToggle(v, el) { cancelTodoTap(); const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === v); if (!t) return; t.done = !t.done; save(); refresh(); },
+  /* v44: 할 일 글씨 한 번 탭 → 250ms 뒤 상세 시트(tOpen과 동일), 두 번 탭(더블클릭·더블탭) → 그 자리에서 제목 인라인 편집.
+     체크박스(tToggle)·⋯(tMenu)는 이 지연과 무관하게 즉시 동작한다. */
+  tTap(v, el) {
+    const d = (el && el.dataset && el.dataset.d) || '';
+    if (tEdit) return;
+    if (tTapT && tTapSig === d + '|' + v) { tInlineOpen(d, v); return; }
+    cancelTodoTap();
+    tTapSig = d + '|' + v;
+    tTapT = setTimeout(() => { tTapT = 0; tTapSig = ''; subOpen = null; showSheet(() => todoDetailSheet(d, v)); }, TODO_TAP_DELAY);
+  },
+  tOpen(v, el) { cancelTodoTap(); subOpen = null; showSheet(() => todoDetailSheet(el.dataset.d, v)); },
   tSubToggle(v, el) {
     const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === el.dataset.t); if (!t) return;
     const s = tSubs(t).find(x => x.id === v); if (!s) return;
     s.done = !s.done; save(); refresh();
   },
+  tSubOpen(v) { subOpen = subOpen === v ? null : v; refresh(); },
   tSubDel(v, el) {
     const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === el.dataset.t); if (!t) return;
-    t.subtasks = tSubs(t).filter(x => x.id !== v); save(); refresh();
+    t.subtasks = tSubs(t).filter(x => x.id !== v); if (subOpen === v) subOpen = null; save(); refresh();
   },
   tPhotoPick(v, el) {
     const k = el.dataset.d, id = v || el.dataset.v; if (!k || !id) return;
@@ -2666,7 +2724,7 @@ const actions = {
     if (t.photoId) delPhotoBlob(t.photoId);
     t.photoId = ''; save(); refresh(); toast('사진을 지웠어요');
   },
-  tMenu(v, el) { const k = el.dataset.d; showSheet(() => todoMenuSheet(k, v)); },
+  tMenu(v, el) { cancelTodoTap(); const k = el.dataset.d; showSheet(() => todoMenuSheet(k, v)); },
   tEditShow(v, el) { const k = el.dataset.d; showSheet(() => todoEditSheet(k, v)); },
   tPostpone(v, el) {
     const k = el.dataset.d, arr = S.todos[k] || [], t = arr.find(x => x.id === v); if (!t) return;
@@ -2689,9 +2747,9 @@ const actions = {
   /* 프로젝트 */
   projFilterSet(v) { projFilter = ['all', 'doing', 'todo', 'done'].includes(v) ? v : 'all'; render(); },
   projDoneToggle() { projDoneOpen = !projDoneOpen; render(); },
-  projNew() { projStepOpen = null; showSheet(() => projFormSheet('')); },
-  projOpen(v) { projStepOpen = null; projQuickAdd = true; showSheet(() => projDetailSheet(v)); },
-  projEdit(v) { projStepOpen = null; showSheet(() => projFormSheet(v)); },
+  projNew() { projStepOpen = null; projLogOpen = null; showSheet(() => projFormSheet('')); },
+  projOpen(v) { projStepOpen = null; projLogOpen = null; projQuickAdd = true; showSheet(() => projDetailSheet(v)); },
+  projEdit(v) { projStepOpen = null; projLogOpen = null; showSheet(() => projFormSheet(v)); },
   projDel(v) {
     const p = pFind(v); if (!p) return;
     if (!confirm(`'${p.title}' 프로젝트를 삭제할까요? 기록과 단계도 함께 지워져요.`)) return;
@@ -2739,9 +2797,10 @@ const actions = {
     if (projStepOpen === v) projStepOpen = null;
     save(); refresh();
   },
+  projLogOpen(v) { projLogOpen = projLogOpen === v ? null : v; repaintPanel(); },
   projLogDel(v, el) {
     const p = pFind(el.dataset.p); if (!p) return;
-    p.logs = pLogs(p).filter(l => l.id !== v); save(); refresh();
+    p.logs = pLogs(p).filter(l => l.id !== v); if (projLogOpen === v) projLogOpen = null; save(); refresh();
   },
   /* 애플 캘린더(Supabase) */
   async sbSync() {
@@ -2845,7 +2904,22 @@ function hMoveOrder(id, dir) {
   [S.habits[a], S.habits[b]] = [S.habits[b], S.habits[a]];
   save(); closeSheet(); render();
 }
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el) actions[el.dataset.a](el.dataset.v, el, e); });
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  if (el.dataset.a !== 'tTap') cancelTodoTap(); // v44: 다른 버튼을 누르면 대기 중인 할 일 단일 탭은 취소
+  actions[el.dataset.a](el.dataset.v, el, e);
+});
+/* v44: 할 일 인라인 편집 입력칸 — Enter 저장 · Escape 취소 · 포커스가 벗어나면(blur) 저장 */
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (!el || !el.classList || !el.classList.contains('tinline')) return;
+  if (e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); tInlineFinish(el, true); }
+  else if (e.key === 'Escape' || e.key === 'Esc') { if (e.preventDefault) e.preventDefault(); tInlineFinish(el, false); }
+});
+document.addEventListener('focusout', e => {
+  const el = e.target;
+  if (el && el.classList && el.classList.contains('tinline') && tEdit) tInlineBlur(el);
+});
 document.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, k = f.dataset.d, v = Object.fromEntries(new FormData(f));
