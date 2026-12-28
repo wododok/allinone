@@ -403,6 +403,17 @@ body.hasbg .tsub.on .tsub-text{color:rgba(30,30,30,.58)}
 .tones i{display:block;width:26px;height:26px;border-radius:99px;border:1px solid rgba(0,0,0,.08)}
 .tones input:checked + i{outline:1.5px solid var(--ink);outline-offset:2px}
 .catdel{color:#a25a5a;font-size:.74rem;min-height:36px;text-align:center}
+/* v46: 보관된 카테고리(archived:true) — 할 일이 있는 지난 날에만 보이고, ⋯ 설정·아래 목록에서 보관/해제 */
+.tcat-archbadge{font-size:.6rem;font-weight:700;color:#8E8E94;letter-spacing:-.01em;padding:1px 6px;border:1px solid #DADAE0;border-radius:99px;flex:none;white-space:nowrap}
+.tarch{display:flex;align-items:center;justify-content:center;gap:5px;width:calc(100% - var(--pad) * 2);margin:0 var(--pad) 16px;min-height:34px;color:var(--faint);font-size:.7rem}
+.tarch i{font-style:normal}
+.tarchlist{margin:-8px var(--pad) 16px;border-top:1px solid var(--line)}
+.tarch-row{display:flex;align-items:center;gap:8px;min-height:38px;border-bottom:1px solid var(--line)}
+.tarch-row>i{width:9px;height:9px;border-radius:99px;flex:none}
+.tarch-row .grow{flex:1;min-width:0;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tarch-btn{font-size:.68rem;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:4px 10px;flex:none}
+.cattip{margin:0;font-size:.68rem;line-height:1.5;color:var(--sub)}
+.catarch{min-height:38px;border:1px solid var(--line);border-radius:12px;font-size:.76rem;font-weight:700;color:var(--ink);background:#fff}
 /* 애플 캘린더(Supabase) */
 .applebox{margin:2px var(--pad) 8px}
 .applebox.insheet{margin:0 var(--pad) 8px;border-bottom:1px solid var(--line);padding-bottom:6px}

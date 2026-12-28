@@ -16,7 +16,7 @@ function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:
 const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], qeSeen:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
-let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, memoDraft = null, photoTarget = null;
+let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, tArchOpen = false, memoDraft = null, photoTarget = null;
 let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projLogOpen = null, projQuickAdd = true;
 /* v44: 하위 할 일 삭제 펼침 · 할 일 제목 인라인 편집(더블탭·더블클릭) 상태 */
 let subOpen = null, tEdit = null, tTapT = 0, tTapSig = '';
@@ -440,15 +440,19 @@ function todoRow(t, k) {
     <button type="button" class="tmore" data-a="tMenu" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 더보기">⋯</button>
   </div>`;
 }
+/* v46: 보관된 카테고리(archived:true)는 그 날 할 일이 1개 이상 있을 때만 보여 준다.
+   오늘·앞날처럼 할 일이 없는 날에는 통째로 숨기고, 할 일이 있던 지난 날에는 이름·색·할 일 그대로 보인다. */
 function todoCatHtml(c, k) {
+  const archived = c.archived === true;
   const items = (S.todos[k] || []).filter(t => catOf(t) === c.id);
+  if (archived && !items.length) return '';
   const shown = todoFilter === 'left' ? items.filter(t => !t.done) : items;
-  const open = todoAddCat === c.id;
+  const open = todoAddCat === c.id && !archived;
   const col = !!(S.todoCollapsed && S.todoCollapsed[c.id]);
   const tone = TONES[c.tone] || TONES[0];
-  return `<section class="tcat${col ? ' col' : ''}" data-c="${esc(c.id)}">
+  return `<section class="tcat${col ? ' col' : ''}${archived ? ' arch' : ''}" data-c="${esc(c.id)}">
     <div class="tcat-head">
-      <div class="tcat-pill"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b><button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button></div>
+      <div class="tcat-pill"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b>${archived ? '<span class="tcat-archbadge">보관</span>' : `<button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button>`}</div>
       <button type="button" class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
       <button type="button" class="tcat-toggle" data-a="tCatToggle" data-v="${esc(c.id)}" aria-expanded="${!col}" aria-label="${esc(c.name)} ${col ? '펼치기' : '접기'}">${TCHEV}</button>
     </div>
@@ -1325,9 +1329,14 @@ const views = {
   },
   todo() {
     const k = key(cursor);
+    const list = S.todos[k] || [];
+    const arch = S.todoCats.filter(c => c.archived === true);
+    const vis = S.todoCats.filter(c => c.archived !== true || list.some(t => catOf(t) === c.id));
+    const archHtml = arch.length ? `<button type="button" class="tarch" data-a="tArchToggle" aria-expanded="${tArchOpen}"><span>보관된 카테고리 ${arch.length}</span><i>${tArchOpen ? '접기 ▴' : '펼치기 ▾'}</i></button>`
+      + (tArchOpen ? `<div class="tarchlist">${arch.map(c => `<div class="tarch-row"><i style="background:${TONES[c.tone] || TONES[0]}"></i><span class="grow">${esc(c.name)}</span><button type="button" class="tarch-btn" data-a="tCatUnarchive" data-v="${esc(c.id)}">보관 해제</button></div>`).join('')}</div>` : '') : '';
     return tStrip()
-      + `<div class="tcats">${S.todoCats.map(c => todoCatHtml(c, k)).join('')}</div>
-        <button class="tcatAdd" data-a="tCatAdd">＋ 새 카테고리</button>`;
+      + `<div class="tcats">${vis.map(c => todoCatHtml(c, k)).join('')}${vis.length ? '' : '<div class="tempty-row">이 날짜에 보여 줄 카테고리가 없어요</div>'}</div>
+        <button class="tcatAdd" data-a="tCatAdd">＋ 새 카테고리</button>${archHtml}`;
   },
   habit() {
     const d = cursor, y = d.getFullYear(), m = d.getMonth(), today = new Date(), tK = key(today);
@@ -1905,12 +1914,15 @@ function todoDetailSheet(k, id) {
 function catFormSheet(id) {
   const c = id ? S.todoCats.find(x => x.id === id) : null;
   const tone = c ? c.tone : (S.todoCats.length % TONES.length);
+  const arch = !!(c && c.archived === true);
   return `${title(c ? '카테고리 설정' : '새 카테고리', '<button data-a="close">닫기</button>')}
   <form class="catform" data-f="catSave">
     <input type="hidden" name="id" value="${c ? esc(c.id) : ''}">
     <input class="cfin" name="name" placeholder="카테고리 이름 (예: 루틴)" value="${c ? esc(c.name) : ''}" required autocomplete="off">
     <div class="tones">${TONES.map((col, i) => `<label><input type="radio" name="tone" value="${i}"${i === tone ? ' checked' : ''}><i style="background:${col}"></i></label>`).join('')}</div>
     <button class="hfok" type="submit">${c ? '저장' : '추가'}</button>
+    ${c ? `<p class="cattip">${arch ? '보관 중이에요. 해제하면 오늘 목록에 다시 나타나요.' : '보관하면 오늘·앞날 목록에서는 숨겨지고, 할 일이 있던 지난 날에만 다시 보여요. 할 일 기록은 그대로 남아요.'}</p>` : ''}
+    ${c ? `<button type="button" class="catarch" data-a="${arch ? 'tCatUnarchive' : 'tCatArchive'}" data-v="${esc(c.id)}">${arch ? '보관 해제' : '카테고리 보관'}</button>` : ''}
     ${c ? `<button type="button" class="catdel" data-a="catDel" data-v="${esc(c.id)}">이 카테고리 삭제</button>` : ''}
   </form>`;
 }
@@ -2367,6 +2379,8 @@ async function mergeTodoBackup(data) {
     let nid = sid || ('tm-cat-' + uid());
     while (byId.has(nid)) nid = 'tm-cat-' + uid();
     const nc = { id: nid, name: nm, tone: toneOfIn(c.tone, S.todoCats.length) };
+    // v46: 새로 추가되는 카테고리의 보관 표시(archived:true)는 그대로 살린다. 기존 카테고리의 archived는 건드리지 않는다.
+    if (c.archived === true) nc.archived = true;
     newCats.push(nc); byId.set(nid, nc); if (nk) byKey.set(nk, nc);
     if (sid) catMap.set(sid, nid);
   });
@@ -2743,11 +2757,23 @@ const actions = {
   },
   tCatAdd() { showSheet(() => catFormSheet(null)); },
   tCatMenu(v) { showSheet(() => catFormSheet(v)); },
+  /* v46: 카테고리 보관·해제 — archived 플래그만 바꾸고 할 일은 하나도 건드리지 않는다 */
+  tArchToggle() { tArchOpen = !tArchOpen; render(); },
+  tCatArchive(v) {
+    const c = S.todoCats.find(x => x.id === v); if (!c) return;
+    c.archived = true; save(); closeSheet(); render();
+    toast('카테고리를 보관했어요 · 할 일 기록은 그대로 남아요');
+  },
+  tCatUnarchive(v) {
+    const c = S.todoCats.find(x => x.id === v); if (!c) return;
+    c.archived = false; save(); closeSheet(); render();
+    toast('보관을 해제했어요');
+  },
   catDel(v) {
     if (S.todoCats.length <= 1) return toast('카테고리는 하나 이상 있어야 해요');
     const c = S.todoCats.find(x => x.id === v); if (!c) return;
     const n = Object.values(S.todos).flat().filter(t => catOf(t) === v).length;
-    if (!confirm(`'${c.name}' 카테고리를 삭제하면 안에 있는 할 일 ${n}개도 함께 삭제돼요.`)) return;
+    if (!confirm(`'${c.name}' 카테고리를 삭제하면 안에 있는 할 일 ${n}개도 함께 삭제돼요. 기록을 남기려면 '카테고리 보관'을 써 주세요.`)) return;
     for (const k of Object.keys(S.todos)) {
       for (const t of S.todos[k]) if (catOf(t) === v && t.photoId) delPhotoBlob(t.photoId);
       S.todos[k] = S.todos[k].filter(t => catOf(t) !== v);
