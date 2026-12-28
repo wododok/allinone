@@ -2343,10 +2343,74 @@ async function mergeMoneyBackup(data) {
   S.fixed = [...(S.fixed || []), ...addFx];
   await save(); closeSheet(); render(); toast(`가계부 내역 ${addEx.length}건·고정지출 ${addFx.length}건을 추가했어요` + (clearFx.length ? ` (고정지출 메모 ${clearFx.length}건 정리)` : ''));
 }
+/* v45: 투두메이트(dot-diary-todos) 할 일만 지금 allin에 안전하게 합친다 — 일기·스티커·다꾸·해빗·프로젝트·가계부·설정은 그대로 둔다 */
+const todoCatNorm = s => String(s ?? '').replace(/^[^\w\uAC00-\uD7A3\u3131\u318E]+/, '').replace(/\s+/g, ' ').trim();
+const todoTitleNorm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+async function mergeTodoBackup(data) {
+  const catsIn = Array.isArray(data.todoCats) ? data.todoCats : [];
+  const todosIn = (data.todos && typeof data.todos === 'object' && !Array.isArray(data.todos)) ? data.todos : {};
+  if (!Array.isArray(S.todoCats) || !S.todoCats.length) S.todoCats = catDefaults();
+  if (!S.todos || typeof S.todos !== 'object' || Array.isArray(S.todos)) S.todos = {};
+  const byId = new Map(S.todoCats.map(c => [String(c.id), c]));
+  const byKey = new Map();
+  for (const c of S.todoCats) { const nk = todoCatNorm(c.name); if (nk && !byKey.has(nk)) byKey.set(nk, c); }
+  const catMap = new Map(), newCats = [];
+  const toneOfIn = (v, i) => Number.isFinite(+v) ? Math.min(TONES.length - 1, Math.max(0, Math.round(+v))) : (i % TONES.length);
+  catsIn.forEach((c, i) => {
+    if (!c || typeof c !== 'object') return;
+    const sid = c.id != null ? String(c.id) : '';
+    const nm = String(c.name ?? '').trim() || `분류 ${i + 1}`;
+    const nk = todoCatNorm(nm);
+    let hit = sid ? byId.get(sid) : null;
+    if (!hit && nk) hit = byKey.get(nk) || null;
+    if (hit) { if (sid) catMap.set(sid, hit.id); return; }
+    let nid = sid || ('tm-cat-' + uid());
+    while (byId.has(nid)) nid = 'tm-cat-' + uid();
+    const nc = { id: nid, name: nm, tone: toneOfIn(c.tone, S.todoCats.length) };
+    newCats.push(nc); byId.set(nid, nc); if (nk) byKey.set(nk, nc);
+    if (sid) catMap.set(sid, nid);
+  });
+  const fallbackCat = S.todoCats[0].id;
+  const pending = []; let added = 0, skipped = 0;
+  for (const rawDate of Object.keys(todosIn)) {
+    const list = todosIn[rawDate];
+    if (!Array.isArray(list)) continue;
+    const d = String(rawDate).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const cur = Array.isArray(S.todos[d]) ? S.todos[d] : [];
+    const ids = new Set(cur.map(x => String(x && x.id)));
+    const titles = new Set(cur.map(x => todoTitleNorm(x && x.t)));
+    for (const it of list) {
+      if (!it || typeof it !== 'object') { skipped++; continue; }
+      const title = String(it.t ?? '').trim();
+      const nt = todoTitleNorm(title);
+      if (!nt) { skipped++; continue; }
+      const id = it.id != null ? String(it.id) : '';
+      if ((id && ids.has(id)) || titles.has(nt)) { skipped++; continue; }
+      const scat = it.cat != null ? String(it.cat) : '';
+      const catId = catMap.get(scat) || (byId.has(scat) ? byId.get(scat).id : fallbackCat);
+      const nid = id || ('tm-' + d + '-' + uid());
+      pending.push({ d, item: { id: nid, t: title, done: !!it.done, cat: catId, memo: '', photoId: '', subtasks: [] } });
+      ids.add(nid); titles.add(nt); added++;
+    }
+  }
+  if (!added && !newCats.length) return toast('추가할 투두가 없어요 (이미 있는 항목)');
+  const msg = `투두메이트 할 일 ${added}건${newCats.length ? `(새 카테고리 ${newCats.length}개)` : ''}을 기존 일기·스티커·가계부는 그대로 두고 추가할까요? (같은 ID·제목은 건너뜀)`;
+  if (!confirm(msg)) return;
+  if (newCats.length) S.todoCats = [...S.todoCats, ...newCats];
+  for (const { d, item } of pending) (S.todos[d] ||= []).push(item);
+  await save();
+  scheduleTodoPush();
+  closeSheet();
+  reflowShortViewport();
+  render();
+  toast(`투두메이트 가져오기 완료: 추가 ${added}건 · 중복 건너뜀 ${skipped}건 · 새 카테고리 ${newCats.length}개`);
+}
 async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
     if (data.app === 'dot-diary-money') return mergeMoneyBackup(data);
+    if (data.app === 'dot-diary-todos') return mergeTodoBackup(data);
     if (data.app !== 'dot-diary') throw 0;
     if (!confirm('지금 내용을 백업 파일 내용으로 덮어쓸까요?')) return;
     const blobs = [];
