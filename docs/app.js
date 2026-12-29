@@ -13,7 +13,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const won = n => Number(n).toLocaleString('ko-KR') + '원';
 const TONES = ['#1E1E1E','#a9a59b','#cbb8ce','#9db1da','#cdf0a8','#f4eca8','#f29bd2','#cddadb'];
 function catDefaults() { return [{id:'cat_general', name:'일반', tone:0}, {id:'cat_todo', name:'할 일', tone:1}, {id:'cat_routine', name:'루틴', tone:2}]; }
-const fresh = () => ({diary:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], qeSeen:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
+const fresh = () => ({diary:{}, diaryDg:{}, plans:[], todos:{}, todoCats:catDefaults(), todoCollapsed:{}, habits:[], expenses:[], qeSeen:[], highlight:{}, stickers:[], decos:{}, appleEvents:[], calColors:{}, scale:1, dim:50, bgMode:'card', bgBlur:8, bgAlpha:78, fontName:'', theme:'flat', ui:{habitView:'month'}, projects:[]});
 
 let S = fresh(), tab = 'home', cursor = new Date(), openDay = null, deco = false, sel = null, shownDay = '';
 let todoFilter = 'all', todoAddCat = null, todoCalOpen = false, archOpen = false, tArchOpen = false, memoDraft = null, photoTarget = null;
@@ -1486,7 +1486,7 @@ const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</b
     <div class="bgsld"><label for="bgBlurR">흐림</label><input id="bgBlurR" type="range" min="0" max="20" step="1" value="${bgBlurOf()}" data-i="bgBlur" aria-label="배경 흐림"><span id="bgBlurPct">${bgBlurOf()}px</span></div>
     <div class="bgsld"><label for="bgAlphaR">${bgModeOf() === 'card' ? '카드 불투명도' : '톤 불투명도'}</label><input id="bgAlphaR" type="range" min="30" max="95" step="1" value="${bgAlphaOf()}" data-i="bgAlpha" aria-label="불투명도"><span id="bgAlphaPct">${bgAlphaOf()}%</span></div>
   </div>
-  ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button>
+  ${title('백업')}<button class="wide" data-a="export">백업 파일 내보내기</button><button class="wide" data-a="import">백업 불러오기</button><button class="wide" data-a="importDaygram">데이그램(.txt) 가져오기</button>
   ${cloudBackupCfg() ? '<p class="usage cloudnote">클라우드 자동 백업: 텍스트만 · 최신 1개 유지</p>' : ''}<button class="wide" data-a="cloudRestore">클라우드에서 복원</button>
   <p class="usage" id="usageNote">저장 용량 확인 중…</p>
   ${title('애플 캘린더 자동 동기화', '<span class="badge">Supabase</span>')}${appleSettings()}`;
@@ -2638,6 +2638,7 @@ async function importBackup(file) {
     const data = JSON.parse(await file.text());
     if (data.app === 'dot-diary-money') return mergeMoneyBackup(data);
     if (data.app === 'dot-diary-todos') return mergeTodoBackup(data);
+    if (data.app === 'dot-diary-diaries') return mergeDiaryBackup(data);
     if (data.app !== 'dot-diary') throw 0;
     if (!confirm('지금 내용을 백업 파일 내용으로 덮어쓸까요?')) return;
     const blobs = [];
@@ -2667,9 +2668,133 @@ async function importBackup(file) {
   } catch { alert('백업 파일을 읽지 못했어요.'); }
 }
 
+/* v49: 데이그램(.txt) 백업 파서 — '** Month D Weekday YYYY **' 헤더와 본문을 날짜별(YYYY-MM-DD)로 모은다.
+   · 헤더 앞뒤 구조용 빈 줄만 걷어 내고 본문 줄바꿈·기호는 그대로 · 빈 본문 날짜는 넣지 않음
+   · 같은 날짜가 여러 항목이면 파일 순서대로 '\n\n'로 합치고(이미 포함된 같은 내용은 제외) · 날짜 오름차순 */
+const DG_MONTHS = {January:1, February:2, March:3, April:4, May:5, June:6, July:7, August:8, September:9, October:10, November:11, December:12};
+const DG_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function parseDaygramTxt(raw) {
+  const text = String(raw ?? '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+  const lines = text.split('\n');
+  const HDR = /^\*\* ([A-Za-z]+) (\d{1,2}) ([A-Za-z]+) (\d{4}) \*\*$/;
+  const entries = {};
+  let cur = null;
+  const flush = () => {
+    if (!cur) return;
+    const seg = cur.lines; let a = 0, b = seg.length;
+    while (a < b && !seg[a].trim()) a++;
+    while (b > a && !seg[b - 1].trim()) b--;
+    if (b > a) {
+      const body = seg.slice(a, b).join('\n');
+      const d = cur.date;
+      if (entries[d] == null) entries[d] = body;
+      else {
+        const nb = diaryNorm(body);
+        if (nb && !diaryNorm(entries[d]).includes(nb)) entries[d] = entries[d].replace(/\s+$/, '') + '\n\n' + body;
+      }
+    }
+    cur = null;
+  };
+  for (const ln of lines) {
+    const m = HDR.exec(ln);
+    if (m) {
+      const mo = DG_MONTHS[m[1]], day = +m[2], y = +m[4];
+      const dt = mo ? new Date(y, mo - 1, day) : null;
+      if (dt && dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === day && DG_WEEKDAYS[dt.getDay()] === m[3]) {
+        flush();
+        cur = { date: key(dt), lines: [] };
+        continue;
+      }
+    }
+    if (cur) cur.lines.push(ln);
+  }
+  flush();
+  const sorted = {};
+  for (const d of Object.keys(entries).sort()) sorted[d] = entries[d];
+  return { app: 'dot-diary-diaries', version: 1, source: 'daygram', entries: sorted };
+}
+/* v49: 데이그램 일기 백업(dot-diary-diaries)만 지금 allin 일기에 안전하게 합친다 — 기존 일기·스티커·다꾸·해빗·투두·프로젝트·가계부·설정은 그대로 둔다.
+   · 일기 본문은 S.diary[날짜] 문자열 그대로 두고, 마지막으로 데이그램에서 가져온 원문 스냅샷(dgText)은 S.diaryDg[날짜]에 함께 저장한다(기존 화면·백업과 100% 호환)
+   · 없는 날짜 → 새 일기(본문=newDg, dgText=newDg)
+   · 있는 날짜 + oldDg 있음: normalize(newDg)===normalize(oldDg) → 건너뜀 / 본문이 oldDg뿐 → newDg로 교체 /
+       본문이 'allin 글 + \n\n + oldDg'로 끝남 → 꼬리(oldDg)만 newDg로 교체(앞의 allin 글은 그대로) /
+       그 밖에 allin에서 직접 고친 글 → 보존하고, 이미 포함돼 있으면 dgText만 기록·아니면 뒤에 '\n\n'+newDg 이어 붙임
+   · 있는 날짜 + dgText 없음: 이미 포함돼 있으면 dgText만 기록, 아니면 '\n\n'+newDg 이어 붙임 */
+const diaryNorm = s => String(s ?? '').replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim();
+const diaryTextN = s => String(s ?? '').replace(/\r\n?/g, '\n');
+const diaryBodyIn = s => diaryTextN(s).replace(/^\n+|\n+$/g, '');
+function diaryDateOk(d) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const dt = date(d);
+  return !isNaN(dt) && key(dt) === d;
+}
+async function mergeDiaryBackup(data) {
+  const src = (data.entries && typeof data.entries === 'object' && !Array.isArray(data.entries)) ? data.entries : {};
+  if (!S.diary || typeof S.diary !== 'object' || Array.isArray(S.diary)) S.diary = {};
+  if (!S.diaryDg || typeof S.diaryDg !== 'object' || Array.isArray(S.diaryDg)) S.diaryDg = {};
+  const addOps = [], updOps = [], appOps = [], metaOps = [];
+  let skipped = 0;
+  for (const d of Object.keys(src).filter(diaryDateOk).sort()) {
+    const newDg = diaryBodyIn(src[d]);
+    if (!newDg.trim()) { skipped++; continue; }
+    const nNew = diaryNorm(newDg);
+    const curText = S.diary[d] != null ? String(S.diary[d]) : '';
+    const oldDg = (S.diaryDg[d] != null && String(S.diaryDg[d]).trim()) ? diaryBodyIn(S.diaryDg[d]) : '';
+    if (!curText.trim()) { addOps.push([d, newDg]); continue; }
+    const curTrim = diaryTextN(curText).replace(/\s+$/, '');
+    const nCur = diaryNorm(curText);
+    if (oldDg) {
+      if (nNew === diaryNorm(oldDg)) { skipped++; continue; }
+      if (nCur === diaryNorm(oldDg)) { updOps.push([d, newDg, newDg]); continue; }
+      const tail = '\n\n' + oldDg.replace(/\s+$/, '');
+      if (curTrim.endsWith(tail)) {
+        const head = curTrim.slice(0, curTrim.length - tail.length);
+        updOps.push([d, head.trim() ? head + '\n\n' + newDg : newDg, newDg]);
+        continue;
+      }
+      if (nCur.includes(nNew)) { metaOps.push([d, newDg]); skipped++; continue; }
+      appOps.push([d, curTrim + '\n\n' + newDg, newDg]);
+      continue;
+    }
+    if (nCur.includes(nNew)) { metaOps.push([d, newDg]); skipped++; continue; }
+    appOps.push([d, curTrim + '\n\n' + newDg, newDg]);
+  }
+  if (!addOps.length && !updOps.length && !appOps.length) {
+    if (metaOps.length) {
+      for (const [d, dg] of metaOps) S.diaryDg[d] = dg;
+      await save();
+      closeSheet();
+      reflowShortViewport();
+      render();
+      return toast(`데이그램 일기 확인 완료: 추가 0일 · 업데이트 0일 · 이어붙임 0일 · 중복 건너뜀 ${skipped}일`);
+    }
+    return toast('추가할 일기가 없어요 (이미 있는 항목)');
+  }
+  const msg = `데이그램 일기: 새로 추가 ${addOps.length}일 · 업데이트 ${updOps.length}일 · 이어붙임 ${appOps.length}일 · 중복 건너뜀 ${skipped}일 — 기존 일기·스티커·가계부·투두는 그대로 두고 반영할까요?`;
+  if (!confirm(msg)) return;
+  for (const [d, dg] of addOps) { S.diary[d] = dg; S.diaryDg[d] = dg; }
+  for (const [d, txt, dg] of updOps) { S.diary[d] = txt; S.diaryDg[d] = dg; }
+  for (const [d, txt, dg] of appOps) { S.diary[d] = txt; S.diaryDg[d] = dg; }
+  for (const [d, dg] of metaOps) S.diaryDg[d] = dg;
+  await save();
+  closeSheet();
+  reflowShortViewport();
+  render();
+  toast(`데이그램 일기 가져오기 완료: 추가 ${addOps.length}일 · 업데이트 ${updOps.length}일 · 이어붙임 ${appOps.length}일 · 중복 건너뜀 ${skipped}일`);
+}
+async function importDaygramFile(file) {
+  try {
+    const data = parseDaygramTxt(await file.text());
+    if (!Object.keys(data.entries).length) return alert('데이그램 일기를 찾지 못했어요. 데이그램에서 내보낸 .txt 파일인지 확인해 주세요.');
+    return mergeDiaryBackup(data);
+  } catch { alert('데이그램 파일을 읽지 못했어요.'); }
+}
+
 function migrate(data) {
   data = data && typeof data === 'object' ? data : {};
   const next = {...fresh(), ...data};
+  next.diary = (next.diary && typeof next.diary === 'object' && !Array.isArray(next.diary)) ? next.diary : {};
+  next.diaryDg = (next.diaryDg && typeof next.diaryDg === 'object' && !Array.isArray(next.diaryDg)) ? next.diaryDg : {};
   next.decos = next.decos || {};
   next.stickers = next.stickers || [];
   next.appleEvents = Array.isArray(next.appleEvents) ? next.appleEvents : [];
@@ -3272,6 +3397,7 @@ const actions = {
   async noFont() { await DB.del('font'); S.fontName = ''; save(); await applyFont(); refresh(); },
   export: exportBackup,
   import() { $('#fBackup').click(); },
+  importDaygram() { $('#fDaygram').click(); },
   cloudRestore
 };
 function order(dir) {
@@ -3558,7 +3684,7 @@ document.addEventListener('input', e => {
   else if (type === 'dim') { S.dim = +el.value; paintBg(); $('#dimPct').textContent = el.value + '%'; }
   else if (type === 'scale') { S.scale = el.value / 100; document.documentElement.style.fontSize = 13.5 * S.scale + 'px'; $('#pct').textContent = el.value + '%'; }
   else if (el.value) S[type][el.dataset.d] = el.value;
-  else delete S[type][el.dataset.d];
+  else { delete S[type][el.dataset.d]; if (type === 'diary' && S.diaryDg) delete S.diaryDg[el.dataset.d]; }
   save();
 });
 $('#fImg').onchange = e => { const f = e.target.files[0]; if (f) addSticker(f); e.target.value = ''; };
@@ -3601,6 +3727,7 @@ $('#fBg').onchange = async e => {
   reflowShortViewport(); // v37 보정: 사진 선택기에서 돌아온 직후 화면 높이를 다시 잰다
 };
 $('#fBackup').onchange = e => { const f = e.target.files[0]; if (f) importBackup(f); e.target.value = ''; };
+$('#fDaygram').onchange = e => { const f = e.target.files[0]; if (f) importDaygramFile(f); e.target.value = ''; };
 $('#fFont').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
