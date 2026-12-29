@@ -452,7 +452,7 @@ function todoCatHtml(c, k) {
   const tone = TONES[c.tone] || TONES[0];
   return `<section class="tcat${col ? ' col' : ''}${archived ? ' arch' : ''}" data-c="${esc(c.id)}">
     <div class="tcat-head">
-      <div class="tcat-pill"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b>${archived ? '<span class="tcat-archbadge">보관</span>' : `<button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button>`}</div>
+      <div class="tcat-pill" data-lpcat="${esc(c.id)}"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b>${archived ? '<span class="tcat-archbadge">보관</span>' : `<button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button>`}</div>
       <button type="button" class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
       <button type="button" class="tcat-toggle" data-a="tCatToggle" data-v="${esc(c.id)}" aria-expanded="${!col}" aria-label="${esc(c.name)} ${col ? '펼치기' : '접기'}">${TCHEV}</button>
     </div>
@@ -1435,7 +1435,7 @@ function render() {
 /* ---------- 시트 ---------- */
 let sheet = null;
 function showSheet(fn) { sheet = fn; const p = $('#panel'); p.innerHTML = fn(); p.classList.toggle('mfull', !!p.querySelector('.msheet')); $('#sheet').hidden = false; if (p.querySelector('#usageNote')) fillUsage(); hydratePhotos(); }
-function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; projLogOpen = null; subOpen = null; photoTarget = null; }
+function closeSheet() { sheet = null; $('#sheet').hidden = true; $('#panel').innerHTML = ''; $('#panel').classList.remove('mfull'); mDraft = null; fxDraft = null; mPick = ''; mPickEdit = false; projStepOpen = null; projLogOpen = null; subOpen = null; photoTarget = null; lmCtx = null; }
 function refresh() { render(); if (sheet) { $('#panel').innerHTML = sheet(); hydratePhotos(); } }
 
 /* ---------- v37: 해시 라우트 — 위젯 링크(allinone/#todo)로 열면 그 화면 바로 열기 ---------- */
@@ -1927,6 +1927,119 @@ function catFormSheet(id) {
   </form>`;
 }
 
+/* ---------- v47: 카테고리 ⋯ 리스트 메뉴 바텀 시트 (미완료 내일/다른 날 이동 · 모든 할 일 복사) ---------- */
+let lmCtx = null; // { k, catId, view: 'menu' | 'cal', y, m, sel }
+const LM_ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M8 12h7.4M12.4 8.7 15.7 12l-3.3 3.3"/></svg>';
+const LM_ICON_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><rect x="7.3" y="8.2" width="9.4" height="8.6" rx="1.8"/><path d="M7.3 10.8h9.4M10 6.4v2.3M14 6.4v2.3"/></svg>';
+const LM_ICON_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><rect x="9.2" y="9.4" width="7.2" height="7.6" rx="1.4"/><path d="M7.6 14.9V8.6c0-.7.5-1.2 1.2-1.2h5.5"/></svg>';
+const lmDayLabel = k => { const d = date(k); return `${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})`; };
+const lmItems = (k, catId) => (S.todos[k] || []).filter(t => catOf(t) === catId);
+const lmUndone = (k, catId) => lmItems(k, catId).filter(t => !t.done).length;
+/* k 날짜의 catId 카테고리에서 미완료(!done) 할 일만 targetK로 옮긴다(복사 아님 · 순서 유지 · 완료·다른 카테고리는 그대로). 옮긴 개수를 돌려준다. */
+function moveUndoneTodos(k, catId, targetK) {
+  if (!k || !catId || !targetK || targetK === k) return 0;
+  const arr = S.todos[k] || [];
+  const moved = [], kept = [];
+  for (const t of arr) { if (catOf(t) === catId && !t.done) moved.push(t); else kept.push(t); }
+  if (!moved.length) return 0;
+  S.todos[k] = kept;
+  const dst = (S.todos[targetK] ||= []);
+  for (const t of moved) dst.push(t);
+  return moved.length;
+}
+/* 클립보드 복사 — navigator.clipboard.writeText 먼저, 실패·미지원(구형 iOS WebKit)이면 textarea + execCommand('copy') 폴백 */
+function copyPlainText(text) {
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.top = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      let ok = false;
+      try {
+        ta.focus(); if (ta.select) ta.select(); if (ta.setSelectionRange) ta.setSelectionRange(0, text.length);
+        ok = !!(document.execCommand && document.execCommand('copy'));
+      } catch { ok = false; }
+      try { if (ta.remove) ta.remove(); else if (ta.parentNode && ta.parentNode.removeChild) ta.parentNode.removeChild(ta); } catch {}
+      return ok;
+    } catch { return false; }
+  };
+  try {
+    const cb = (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) ? navigator.clipboard : null;
+    const secure = (typeof isSecureContext === 'undefined') || isSecureContext !== false;
+    // iOS Safari: 클립보드 쓰기는 사용자 제스처(탭) 안에서 동기로 호출해야 허용된다
+    if (cb && secure) {
+      try {
+        const p = cb.writeText(text);
+        return Promise.resolve(p).then(() => true).catch(() => fallback());
+      } catch { return Promise.resolve(fallback()); }
+    }
+  } catch {}
+  return Promise.resolve(fallback());
+}
+function lmMonthCells(y, m, sel, todayK) {
+  const first = new Date(y, m, 1), last = new Date(y, m + 1, 0);
+  const start = tSunWeek(first), weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = add(start, i), k = key(d), out = d.getMonth() !== m, wd = d.getDay();
+    const cls = `lmday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === todayK ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}`;
+    cells += `<button type="button" class="${cls}" data-a="lmCalPick" data-v="${k}" aria-label="${esc(long(d))}${k === sel ? ' 선택됨' : ''}" aria-pressed="${k === sel}"><span>${d.getDate()}</span></button>`;
+  }
+  return cells;
+}
+function lmCalHtml(k, catId, c, tone) {
+  const { y, m, sel } = lmCtx;
+  const undone = lmUndone(k, catId);
+  const todayK = key(new Date());
+  const ok = !!sel && sel !== k;
+  const selTx = !sel ? '<span>옮길 날짜를 골라 주세요</span>'
+    : sel === k ? '<span>지금 보고 있는 날짜예요 — 다른 날을 골라 주세요</span>'
+    : `<b>${lmDayLabel(sel)}</b>로 옮겨요`;
+  return `<div class="lmsheet" role="dialog" aria-label="미완료 할 일 다른 날 하기">
+    <div class="lm-grab" aria-hidden="true"></div>
+    <div class="lm-head"><b>다른 날로 옮기기</b><small><i class="cdot" style="background:${tone}"></i>${esc(c.name)} · 미완료 ${undone}개</small></div>
+    <div class="lmcal">
+      <div class="lmcal-head">
+        <button type="button" class="lmcal-nav" data-a="lmCalNav" data-v="-1" aria-label="이전 달">‹</button>
+        <b>${y}년 ${m + 1}월</b>
+        <button type="button" class="lmcal-nav" data-a="lmCalNav" data-v="1" aria-label="다음 달">›</button>
+      </div>
+      <div class="lmcal-dow">${TCAL_DOW.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
+      <div class="lmcal-grid">${lmMonthCells(y, m, sel, todayK)}</div>
+      <div class="lmcal-sel">${selTx}</div>
+      <div class="lmcal-acts">
+        <button type="button" class="lmcal-back" data-a="lmCalBack">이전</button>
+        <button type="button" class="lmcal-ok" data-a="lmCheck"${ok ? '' : ' disabled'}>이동</button>
+      </div>
+    </div>
+  </div>`;
+}
+function listMenuSheet(k, catId) {
+  if (!lmCtx || lmCtx.k !== k || lmCtx.catId !== catId) {
+    const d = date(k);
+    lmCtx = { k, catId, view: 'menu', y: d.getFullYear(), m: d.getMonth(), sel: '' };
+  }
+  const c = S.todoCats.find(x => x.id === catId) || { name: '', tone: 0 };
+  const tone = TONES[c.tone] || TONES[0];
+  if (lmCtx.view === 'cal') return lmCalHtml(k, catId, c, tone);
+  const items = lmItems(k, catId);
+  const undone = items.filter(t => !t.done).length, total = items.length;
+  const nd = add(date(k), 1);
+  const ndLabel = `${nd.getMonth() + 1}.${nd.getDate()} (${DOW[nd.getDay()]})`;
+  return `<div class="lmsheet" role="dialog" aria-label="리스트 메뉴">
+    <div class="lm-grab" aria-hidden="true"></div>
+    <div class="lm-head"><b>리스트 메뉴</b><small><i class="cdot" style="background:${tone}"></i>${esc(c.name)} · ${lmDayLabel(k)}</small></div>
+    <div class="lm-list">
+      <button type="button" class="lm-item${undone ? '' : ' off'}" data-a="lmTomorrow">${LM_ICON_NEXT}<span class="lm-tx"><b>미완료 할 일 내일 하기</b><small>${undone ? `${ndLabel}로 · ${undone}개` : '옮길 미완료 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
+      <button type="button" class="lm-item${undone ? '' : ' off'}" data-a="lmCalOpen">${LM_ICON_CAL}<span class="lm-tx"><b>미완료 할 일 다른 날 하기</b><small>${undone ? `달력에서 고른 날로 · ${undone}개` : '옮길 미완료 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
+      <button type="button" class="lm-item${total ? '' : ' off'}" data-a="lmCopy">${LM_ICON_COPY}<span class="lm-tx"><b>모든 할 일 복사</b><small>${total ? `${total}개 할 일의 제목을 복사해요` : '복사할 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
+    </div>
+    <button type="button" class="lm-close" data-a="close">닫기</button>
+  </div>`;
+}
+
 /* ---------- 스티커 ---------- */
 const HDR_H = 48; // 상단바(헤더) 높이 — 스티커 y<0이면 헤더 영역에 붙어 고정
 const isTopSticker = s => s.y < 0;
@@ -2265,6 +2378,72 @@ document.addEventListener('click', e => {
   const el = e.target.closest && e.target.closest('.hcell[data-h], .hchip[data-h]');
   if (el && !deco) toggleHabit(el.dataset.h, el.dataset.d);
 });
+
+/* ---------- v47: 카테고리 이름 꾹 누르기(롱프레스 ~450ms) → 카테고리 편집/보관/삭제 모달 ----------
+   대상은 #todo 카테고리 헤더의 .tcat-pill(색 점·이름·보관 배지)만. ＋ 버튼(.tcat-plus)과 화살표(.tcat-toggle)는 기존처럼 즉시 동작.
+   10px 넘게 움직이면(스크롤) 취소, pointerup/pointercancel/touchmove/touchend/touchcancel 에서도 취소. */
+const TCAT_LP_MS = 450;
+let tcatLp = null, tcatLpFiredAt = 0, tcatLpCat = '';
+function tcatLpCancel() { if (tcatLp) { clearTimeout(tcatLp.t); tcatLp = null; } }
+function tcatLpHit(e) {
+  const t = e && e.target;
+  if (!t || !t.closest) return null;
+  if (t.closest('.tcat-plus')) return null; // ＋ 버튼은 롱프레스 대상 아님 — 즉시 추가 입력칸
+  return t.closest('.tcat-pill[data-lpcat]');
+}
+function tcatLpStart(x, y, el) {
+  tcatLpCancel();
+  if (!el || !el.dataset || !el.dataset.lpcat) return;
+  if (Date.now() - tcatLpFiredAt < 600) return;
+  tcatLp = { x, y, id: el.dataset.lpcat, t: setTimeout(() => {
+    if (!tcatLp) return;
+    const cid = tcatLp.id;
+    tcatLp = null; tcatLpFiredAt = Date.now(); tcatLpCat = cid;
+    if (cid) showSheet(() => catFormSheet(cid));
+  }, TCAT_LP_MS) };
+}
+function tcatLpMove(x, y) {
+  if (!tcatLp) return;
+  if (Math.hypot(x - tcatLp.x, y - tcatLp.y) > 10) tcatLpCancel();
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('pointerdown', e => {
+    if (deco) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = tcatLpHit(e); if (!el) return;
+    tcatLpStart(e.clientX, e.clientY, el);
+  });
+  addEventListener('pointermove', e => { if (tcatLp) tcatLpMove(e.clientX, e.clientY); }, { passive: true });
+  addEventListener('pointerup', () => tcatLpCancel());
+  addEventListener('pointercancel', () => tcatLpCancel());
+  // iOS Safari 구형 WebKit 폴백: pointer 대신 touch 이벤트만 오는 경우에도 같은 롱프레스
+  document.addEventListener('touchstart', e => {
+    if (deco || tcatLp) return;
+    const el = tcatLpHit(e); if (!el) return;
+    const t = e.touches && e.touches[0]; if (!t) return;
+    tcatLpStart(t.clientX, t.clientY, el);
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    const t = e.touches && e.touches[0]; if (t) tcatLpMove(t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchend', () => tcatLpCancel(), { passive: true });
+  document.addEventListener('touchcancel', () => tcatLpCancel(), { passive: true });
+  // 데스크탑: 카테고리 이름 우클릭(contextmenu)으로도 같은 편집 모달
+  document.addEventListener('contextmenu', e => {
+    const el = tcatLpHit(e); if (!el) return;
+    e.preventDefault();
+    tcatLpCancel();
+    if (Date.now() - tcatLpFiredAt < 600) return;
+    tcatLpFiredAt = Date.now(); tcatLpCat = el.dataset.lpcat || '';
+    if (el.dataset.lpcat) showSheet(() => catFormSheet(el.dataset.lpcat));
+  });
+  // 롱프레스 직후 같은 카테고리 배지에서 올라오는 클릭은 삼킨다(의도치 않은 탭 방지)
+  document.addEventListener('click', e => {
+    if (Date.now() - tcatLpFiredAt >= 700) return;
+    const el = tcatLpHit(e);
+    if (el && el.dataset && el.dataset.lpcat === tcatLpCat) { e.stopImmediatePropagation(); e.preventDefault(); tcatLpFiredAt = 0; tcatLpCat = ''; }
+  }, true);
+}
 document.addEventListener('change', e => {
   const el = e.target;
   if (el && el.name === 'ftype') {
@@ -2756,7 +2935,64 @@ const actions = {
     } else render();
   },
   tCatAdd() { showSheet(() => catFormSheet(null)); },
-  tCatMenu(v) { showSheet(() => catFormSheet(v)); },
+  /* v47: 카테고리 편집 모달은 카테고리 이름 꾹 누르기(롱프레스)·우클릭으로, ⋯ 버튼은 리스트 메뉴로 */
+  tCatEdit(v) { if (!v) return; showSheet(() => catFormSheet(v)); },
+  tCatMenu(v) {
+    const k = key(cursor), d = date(k);
+    lmCtx = { k, catId: v, view: 'menu', y: d.getFullYear(), m: d.getMonth(), sel: '' };
+    showSheet(() => listMenuSheet(k, v));
+  },
+  /* v47: 리스트 메뉴 — 1) 미완료 할 일 내일 하기 2) 미완료 할 일 다른 날 하기(인앱 미니 달력) 3) 모든 할 일 복사 */
+  lmTomorrow() {
+    if (!lmCtx) return;
+    const { k, catId } = lmCtx;
+    if (!lmUndone(k, catId)) return toast('옮길 미완료 할 일이 없어요');
+    const nk = key(add(date(k), 1));
+    const n = moveUndoneTodos(k, catId, nk);
+    save(); closeSheet(); render();
+    const nd = date(nk); toast(`미완료 ${n}개를 ${nd.getMonth() + 1}.${nd.getDate()}로 옮겼어요`);
+  },
+  lmCalOpen() {
+    if (!lmCtx) return;
+    if (!lmUndone(lmCtx.k, lmCtx.catId)) return toast('옮길 미완료 할 일이 없어요');
+    lmCtx.view = 'cal'; lmCtx.sel = '';
+    repaintPanel();
+  },
+  lmCalBack() { if (!lmCtx) return; lmCtx.view = 'menu'; lmCtx.sel = ''; repaintPanel(); },
+  lmCalNav(v) {
+    if (!lmCtx) return;
+    lmCtx.m += (+v);
+    if (lmCtx.m < 0) { lmCtx.m = 11; lmCtx.y--; }
+    if (lmCtx.m > 11) { lmCtx.m = 0; lmCtx.y++; }
+    repaintPanel();
+  },
+  lmCalPick(v) {
+    if (!lmCtx || !v) return;
+    lmCtx.sel = v;
+    const d = date(v); lmCtx.y = d.getFullYear(); lmCtx.m = d.getMonth();
+    repaintPanel();
+  },
+  lmCheck() {
+    if (!lmCtx) return;
+    const { k, catId, sel } = lmCtx;
+    if (!sel) return toast('옮길 날짜를 골라 주세요');
+    if (sel === k) return toast('지금 보고 있는 날짜예요 — 다른 날을 골라 주세요');
+    if (!lmUndone(k, catId)) return toast('옮길 미완료 할 일이 없어요');
+    const n = moveUndoneTodos(k, catId, sel);
+    save(); closeSheet(); render();
+    toast(`미완료 ${n}개를 ${lmDayLabel(sel)}로 옮겼어요`);
+  },
+  lmCopy() {
+    if (!lmCtx) return;
+    const items = lmItems(lmCtx.k, lmCtx.catId);
+    if (!items.length) return toast('복사할 할 일이 없어요');
+    const text = items.map(t => t.t).join('\n');
+    return copyPlainText(text).then(ok => {
+      if (ok) { closeSheet(); toast(`${items.length}개 할 일을 복사했어요`); }
+      else toast('복사하지 못했어요 — 다시 시도해 주세요');
+      return ok;
+    });
+  },
   /* v46: 카테고리 보관·해제 — archived 플래그만 바꾸고 할 일은 하나도 건드리지 않는다 */
   tArchToggle() { tArchOpen = !tArchOpen; render(); },
   tCatArchive(v) {
