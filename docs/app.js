@@ -1927,11 +1927,13 @@ function catFormSheet(id) {
   </form>`;
 }
 
-/* ---------- v47: 카테고리 ⋯ 리스트 메뉴 바텀 시트 (미완료 내일/다른 날 이동 · 모든 할 일 복사) ---------- */
-let lmCtx = null; // { k, catId, view: 'menu' | 'cal', y, m, sel }
+/* ---------- v47: 카테고리 ⋯ 리스트 메뉴 바텀 시트 · v48: 4개 항목(내일/다른 날 이동 · 미완료 복사 · 모든 할 일 복사 = 달력 복사 + 텍스트로 복사) ---------- */
+let lmCtx = null; // { k, catId, view: 'menu' | 'cal', mode: 'move' | 'copyUndone' | 'copyAll', y, m, sel }
 const LM_ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M8 12h7.4M12.4 8.7 15.7 12l-3.3 3.3"/></svg>';
 const LM_ICON_CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><rect x="7.3" y="8.2" width="9.4" height="8.6" rx="1.8"/><path d="M7.3 10.8h9.4M10 6.4v2.3M14 6.4v2.3"/></svg>';
 const LM_ICON_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><rect x="9.2" y="9.4" width="7.2" height="7.6" rx="1.4"/><path d="M7.6 14.9V8.6c0-.7.5-1.2 1.2-1.2h5.5"/></svg>';
+const LM_ICON_COPY_ALL = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><rect x="7.4" y="8" width="9.2" height="8.8" rx="1.6"/><path d="M9.8 10.7h4.4M9.8 13.1h4.4M9.8 15.5h2.6"/></svg>';
+const LM_ICON_TXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.6" y="8.4" width="8" height="9" rx="1.6"/><path d="M10.5 11h4.2M10.5 13.4h4.2M10.5 15.8h2.2M6.8 15V7.2c0-.6.4-1 1-1h6.4"/></svg>';
 const lmDayLabel = k => { const d = date(k); return `${d.getMonth() + 1}.${d.getDate()} (${DOW[d.getDay()]})`; };
 const lmItems = (k, catId) => (S.todos[k] || []).filter(t => catOf(t) === catId);
 const lmUndone = (k, catId) => lmItems(k, catId).filter(t => !t.done).length;
@@ -1947,6 +1949,25 @@ function moveUndoneTodos(k, catId, targetK) {
   for (const t of moved) dst.push(t);
   return moved.length;
 }
+/* v48: 할 일 복제 — 새 id, 미완료(done:false), 하위 할 일도 새 id·미완료, 제목·메모·카테고리는 그대로.
+   사진 인증(photoId)은 블롭을 공유하면 한쪽 삭제가 다른 쪽 사진까지 지우므로 복제하지 않는다(빈 값). */
+function cloneTodoForCopy(t) {
+  const subs = tSubs(t).map(s => ({ id: uid(), text: String(s.text ?? ''), done: false }));
+  return { ...t, id: uid(), t: String(t.t ?? ''), done: false, memo: String(t.memo ?? ''), photoId: '', subtasks: subs };
+}
+/* k 날짜의 catId 카테고리 할 일을 targetK로 복사한다(원본 유지 · 대상 날짜 끝에 추가 · 원래 순서 유지).
+   which: 'undone' = 미완료만 / 'all' = 완료·미완료 모두. 복사한 개수를 돌려준다. 같은 날짜는 복사하지 않는다. */
+function copyTodos(k, catId, targetK, which) {
+  if (!k || !catId || !targetK || targetK === k) return 0;
+  const src = (S.todos[k] || []).filter(t => catOf(t) === catId && (which === 'all' || !t.done));
+  if (!src.length) return 0;
+  const dst = (S.todos[targetK] ||= []);
+  for (const t of src) dst.push(cloneTodoForCopy(t));
+  return src.length;
+}
+/* 리스트 메뉴 id → 달력 모드(이동/미완료 복사/모든 할 일 복사)와 대상 개수 */
+const lmModeOf = v => v === 'copyUndone' || v === 'copyAll' ? v : 'move';
+const lmCountFor = (k, catId, mode) => mode === 'copyAll' ? lmItems(k, catId).length : lmUndone(k, catId);
 /* 클립보드 복사 — navigator.clipboard.writeText 먼저, 실패·미지원(구형 iOS WebKit)이면 textarea + execCommand('copy') 폴백 */
 function copyPlainText(text) {
   const fallback = () => {
@@ -1991,15 +2012,20 @@ function lmMonthCells(y, m, sel, todayK) {
 }
 function lmCalHtml(k, catId, c, tone) {
   const { y, m, sel } = lmCtx;
-  const undone = lmUndone(k, catId);
+  const mode = lmModeOf(lmCtx.mode);
+  const copy = mode !== 'move';
+  const undone = lmUndone(k, catId), total = lmItems(k, catId).length;
   const todayK = key(new Date());
   const ok = !!sel && sel !== k;
-  const selTx = !sel ? '<span>옮길 날짜를 골라 주세요</span>'
+  const title = mode === 'copyUndone' ? '미완료 할 일 복사' : mode === 'copyAll' ? '모든 할 일 복사' : '다른 날로 옮기기';
+  const sub = mode === 'copyAll' ? `모든 할 일 ${total}개` : `미완료 ${undone}개`;
+  const selTx = !sel ? `<span>${copy ? '복사할' : '옮길'} 날짜를 골라 주세요</span>`
     : sel === k ? '<span>지금 보고 있는 날짜예요 — 다른 날을 골라 주세요</span>'
-    : `<b>${lmDayLabel(sel)}</b>로 옮겨요`;
-  return `<div class="lmsheet" role="dialog" aria-label="미완료 할 일 다른 날 하기">
+    : `<b>${lmDayLabel(sel)}</b>로 ${copy ? '복사해요' : '옮겨요'}`;
+  const txtSmall = mode === 'copyAll' ? `전체 ${total}개 제목` : `미완료 ${undone}개 제목`;
+  return `<div class="lmsheet" role="dialog" aria-label="${title}">
     <div class="lm-grab" aria-hidden="true"></div>
-    <div class="lm-head"><b>다른 날로 옮기기</b><small><i class="cdot" style="background:${tone}"></i>${esc(c.name)} · 미완료 ${undone}개</small></div>
+    <div class="lm-head"><b>${title}</b><small><i class="cdot" style="background:${tone}"></i>${esc(c.name)} · ${sub}</small></div>
     <div class="lmcal">
       <div class="lmcal-head">
         <button type="button" class="lmcal-nav" data-a="lmCalNav" data-v="-1" aria-label="이전 달">‹</button>
@@ -2011,15 +2037,16 @@ function lmCalHtml(k, catId, c, tone) {
       <div class="lmcal-sel">${selTx}</div>
       <div class="lmcal-acts">
         <button type="button" class="lmcal-back" data-a="lmCalBack">이전</button>
-        <button type="button" class="lmcal-ok" data-a="lmCheck"${ok ? '' : ' disabled'}>이동</button>
+        <button type="button" class="lmcal-ok" data-a="lmCheck"${ok ? '' : ' disabled'}>${copy ? '복사' : '이동'}</button>
       </div>
+      ${copy ? `<button type="button" class="lmtextcopy" data-a="lmTextCopy">${LM_ICON_TXT}<span>텍스트로 복사</span><small>${txtSmall}</small></button>` : ''}
     </div>
   </div>`;
 }
 function listMenuSheet(k, catId) {
   if (!lmCtx || lmCtx.k !== k || lmCtx.catId !== catId) {
     const d = date(k);
-    lmCtx = { k, catId, view: 'menu', y: d.getFullYear(), m: d.getMonth(), sel: '' };
+    lmCtx = { k, catId, view: 'menu', mode: 'move', y: d.getFullYear(), m: d.getMonth(), sel: '' };
   }
   const c = S.todoCats.find(x => x.id === catId) || { name: '', tone: 0 };
   const tone = TONES[c.tone] || TONES[0];
@@ -2034,7 +2061,8 @@ function listMenuSheet(k, catId) {
     <div class="lm-list">
       <button type="button" class="lm-item${undone ? '' : ' off'}" data-a="lmTomorrow">${LM_ICON_NEXT}<span class="lm-tx"><b>미완료 할 일 내일 하기</b><small>${undone ? `${ndLabel}로 · ${undone}개` : '옮길 미완료 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
       <button type="button" class="lm-item${undone ? '' : ' off'}" data-a="lmCalOpen">${LM_ICON_CAL}<span class="lm-tx"><b>미완료 할 일 다른 날 하기</b><small>${undone ? `달력에서 고른 날로 · ${undone}개` : '옮길 미완료 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
-      <button type="button" class="lm-item${total ? '' : ' off'}" data-a="lmCopy">${LM_ICON_COPY}<span class="lm-tx"><b>모든 할 일 복사</b><small>${total ? `${total}개 할 일의 제목을 복사해요` : '복사할 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
+      <button type="button" class="lm-item${undone ? '' : ' off'}" data-a="lmCopyUndoneOpen">${LM_ICON_COPY}<span class="lm-tx"><b>미완료 할 일 복사</b><small>${undone ? `달력에서 고른 날로 복사 · ${undone}개` : '복사할 미완료 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
+      <button type="button" class="lm-item${total ? '' : ' off'}" data-a="lmCopyAllOpen">${LM_ICON_COPY_ALL}<span class="lm-tx"><b>모든 할 일 복사</b><small>${total ? `완료 포함 달력에서 고른 날로 · ${total}개` : '복사할 할 일이 없어요'}</small></span><i class="lm-chev" aria-hidden="true">›</i></button>
     </div>
     <button type="button" class="lm-close" data-a="close">닫기</button>
   </div>`;
@@ -2945,10 +2973,10 @@ const actions = {
   tCatEdit(v) { if (!v) return; showSheet(() => catFormSheet(v)); },
   tCatMenu(v) {
     const k = key(cursor), d = date(k);
-    lmCtx = { k, catId: v, view: 'menu', y: d.getFullYear(), m: d.getMonth(), sel: '' };
+    lmCtx = { k, catId: v, view: 'menu', mode: 'move', y: d.getFullYear(), m: d.getMonth(), sel: '' };
     showSheet(() => listMenuSheet(k, v));
   },
-  /* v47: 리스트 메뉴 — 1) 미완료 할 일 내일 하기 2) 미완료 할 일 다른 날 하기(인앱 미니 달력) 3) 모든 할 일 복사 */
+  /* v48: 리스트 메뉴 4종 — 1) 미완료 내일 이동 2) 미완료 다른 날 이동(달력) 3) 미완료 복사(달력) 4) 모든 할 일 복사(달력) */
   lmTomorrow() {
     if (!lmCtx) return;
     const { k, catId } = lmCtx;
@@ -2961,10 +2989,24 @@ const actions = {
   lmCalOpen() {
     if (!lmCtx) return;
     if (!lmUndone(lmCtx.k, lmCtx.catId)) return toast('옮길 미완료 할 일이 없어요');
-    lmCtx.view = 'cal'; lmCtx.sel = '';
+    lmCtx.mode = 'move'; lmCtx.view = 'cal'; lmCtx.sel = '';
     repaintPanel();
   },
-  lmCalBack() { if (!lmCtx) return; lmCtx.view = 'menu'; lmCtx.sel = ''; repaintPanel(); },
+  /* v48: 3) 미완료 할 일 복사 — 미니 달력을 열어 날짜를 고르면 미완료만 다른 날로 복사 */
+  lmCopyUndoneOpen() {
+    if (!lmCtx) return;
+    if (!lmUndone(lmCtx.k, lmCtx.catId)) return toast('복사할 미완료 할 일이 없어요');
+    lmCtx.mode = 'copyUndone'; lmCtx.view = 'cal'; lmCtx.sel = '';
+    repaintPanel();
+  },
+  /* v48: 4) 모든 할 일 복사 — 미니 달력을 열어 날짜를 고르면 완료·미완료 모두(원래 순서) 다른 날로 복사 */
+  lmCopyAllOpen() {
+    if (!lmCtx) return;
+    if (!lmItems(lmCtx.k, lmCtx.catId).length) return toast('복사할 할 일이 없어요');
+    lmCtx.mode = 'copyAll'; lmCtx.view = 'cal'; lmCtx.sel = '';
+    repaintPanel();
+  },
+  lmCalBack() { if (!lmCtx) return; lmCtx.view = 'menu'; lmCtx.mode = 'move'; lmCtx.sel = ''; repaintPanel(); },
   lmCalNav(v) {
     if (!lmCtx) return;
     lmCtx.m += (+v);
@@ -2981,20 +3023,32 @@ const actions = {
   lmCheck() {
     if (!lmCtx) return;
     const { k, catId, sel } = lmCtx;
-    if (!sel) return toast('옮길 날짜를 골라 주세요');
+    const mode = lmModeOf(lmCtx.mode), copy = mode !== 'move';
+    if (!sel) return toast(copy ? '복사할 날짜를 골라 주세요' : '옮길 날짜를 골라 주세요');
     if (sel === k) return toast('지금 보고 있는 날짜예요 — 다른 날을 골라 주세요');
+    if (copy) {
+      const which = mode === 'copyAll' ? 'all' : 'undone';
+      if (!lmCountFor(k, catId, mode)) return toast(which === 'all' ? '복사할 할 일이 없어요' : '복사할 미완료 할 일이 없어요');
+      const n = copyTodos(k, catId, sel, which);
+      save(); closeSheet(); render();
+      toast(`${which === 'all' ? '할 일' : '미완료'} ${n}개를 ${lmDayLabel(sel)}로 복사했어요`);
+      return;
+    }
     if (!lmUndone(k, catId)) return toast('옮길 미완료 할 일이 없어요');
     const n = moveUndoneTodos(k, catId, sel);
     save(); closeSheet(); render();
     toast(`미완료 ${n}개를 ${lmDayLabel(sel)}로 옮겼어요`);
   },
-  lmCopy() {
+  /* v48: 달력 시트 하단 '텍스트로 복사' 보조 버튼 — 미완료 복사는 미완료 제목만, 모든 할 일 복사는 완료 포함 전체 제목을 줄바꿈으로 클립보드에 */
+  lmTextCopy() {
     if (!lmCtx) return;
-    const items = lmItems(lmCtx.k, lmCtx.catId);
-    if (!items.length) return toast('복사할 할 일이 없어요');
+    const { k, catId } = lmCtx;
+    const all = lmModeOf(lmCtx.mode) === 'copyAll';
+    const items = lmItems(k, catId).filter(t => all || !t.done);
+    if (!items.length) return toast(all ? '복사할 할 일이 없어요' : '복사할 미완료 할 일이 없어요');
     const text = items.map(t => t.t).join('\n');
     return copyPlainText(text).then(ok => {
-      if (ok) { closeSheet(); toast(`${items.length}개 할 일을 복사했어요`); }
+      if (ok) toast(`${items.length}개 할 일을 텍스트로 복사했어요`);
       else toast('복사하지 못했어요 — 다시 시도해 주세요');
       return ok;
     });
