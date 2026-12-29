@@ -451,7 +451,7 @@ function todoCatHtml(c, k) {
   const col = !!(S.todoCollapsed && S.todoCollapsed[c.id]);
   const tone = TONES[c.tone] || TONES[0];
   return `<section class="tcat${col ? ' col' : ''}${archived ? ' arch' : ''}" data-c="${esc(c.id)}">
-    <div class="tcat-head">
+    <div class="tcat-head" data-lpcat="${esc(c.id)}">
       <div class="tcat-pill" data-lpcat="${esc(c.id)}"><i class="cdot" style="background:${tone}"></i><b>${esc(c.name)}</b>${archived ? '<span class="tcat-archbadge">보관</span>' : `<button type="button" class="tcat-plus" data-a="tCatOpen" data-v="${esc(c.id)}" aria-label="${esc(c.name)}에 추가">＋</button>`}</div>
       <button type="button" class="tcat-more" data-a="tCatMenu" data-v="${esc(c.id)}" aria-label="${esc(c.name)} 설정">⋯</button>
       <button type="button" class="tcat-toggle" data-a="tCatToggle" data-v="${esc(c.id)}" aria-expanded="${!col}" aria-label="${esc(c.name)} ${col ? '펼치기' : '접기'}">${TCHEV}</button>
@@ -2391,6 +2391,12 @@ function tcatLpHit(e) {
   if (t.closest('.tcat-plus')) return null; // ＋ 버튼은 롱프레스 대상 아님 — 즉시 추가 입력칸
   return t.closest('.tcat-pill[data-lpcat]');
 }
+/* 우클릭(contextmenu)은 카테고리 헤더 전체(.tcat-head)에서 같은 편집 모달 — 데스크탑 우클릭·키보드(Shift+F10) 대체 경로 */
+function tcatCtxHit(e) {
+  const t = e && e.target;
+  if (!t || !t.closest) return null;
+  return t.closest('.tcat-head[data-lpcat]');
+}
 function tcatLpStart(x, y, el) {
   tcatLpCancel();
   if (!el || !el.dataset || !el.dataset.lpcat) return;
@@ -2428,9 +2434,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   }, { passive: true });
   document.addEventListener('touchend', () => tcatLpCancel(), { passive: true });
   document.addEventListener('touchcancel', () => tcatLpCancel(), { passive: true });
-  // 데스크탑: 카테고리 이름 우클릭(contextmenu)으로도 같은 편집 모달
+  // 데스크탑: 카테고리 헤더 우클릭(contextmenu)으로도 같은 편집 모달
   document.addEventListener('contextmenu', e => {
-    const el = tcatLpHit(e); if (!el) return;
+    const el = tcatCtxHit(e); if (!el) return;
     e.preventDefault();
     tcatLpCancel();
     if (Date.now() - tcatLpFiredAt < 600) return;
