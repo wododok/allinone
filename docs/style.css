@@ -365,7 +365,8 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 /* v44: 더블탭으로 인한 확대를 막고, 제목 더블탭·더블클릭 → 인라인 편집 입력칸 */
 .trow .tgrow,.trow .tt,.tinline{touch-action:manipulation}
 .trow .tgrow.tediting{padding:2px 0 1px}
-.tinline{flex:1;width:100%;min-width:0;height:30px;padding:0 0 2px;border-bottom:1px solid var(--ink);background:transparent;color:var(--ink);font-size:.86rem;line-height:1.42;letter-spacing:-.01em;caret-color:var(--ink)}
+/* v51: 인라인 편집 입력칸은 자동 높이 textarea — 기존 글씨와 같은 폭·폰트·줄간격, 자연 줄바꿈, 스크롤·리사이즈 없음 */
+.tinline{flex:1;width:100%;min-width:0;min-height:30px;padding:0 0 2px;border-bottom:1px solid var(--ink);background:transparent;color:var(--ink);font-size:.86rem;line-height:1.42;letter-spacing:-.01em;caret-color:var(--ink);display:block;resize:none;overflow:hidden;white-space:pre-wrap;word-break:break-word}
 /* v34: 배경 사진 위에서도 완료한 할 일 글씨가 읽히게 */
 body.hasbg .trow.done .tt{color:rgba(30,30,30,.62)}
 .tthumb{width:36px;height:36px;border-radius:10px;object-fit:cover;flex:none;background:#ECECEF;box-shadow:0 0 0 1px rgba(30,30,30,.05)}
@@ -1222,4 +1223,4 @@ body.home #view > .sec.hmoney > .mquick{flex:none}
 /* ===== v50: 홈 to do 카드 할 일 두 번 탭/더블클릭 → 그 자리 인라인 편집 · 상단바 + 제거 후 다꾸·설정 오른쪽 정렬 ===== */
 body.home #hswipe .row .htodo{touch-action:manipulation}
 body.home #hswipe .row.htedit{padding:1px 0}
-body.home #hswipe .row .tinline{font-size:1rem;height:28px;line-height:1.3;padding:0 0 1px}
+body.home #hswipe .row .tinline{font-size:1rem;min-height:28px;line-height:1.3;padding:0 0 1px}

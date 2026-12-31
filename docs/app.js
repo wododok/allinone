@@ -113,11 +113,12 @@ const planForm = (k, p) => {
 /* v44: 텍스트 행 옆 × 삭제 버튼 제거. rowTap=true(데이·퀵 시트)면 할 일 글씨를 누를 때 상세 시트(tOpen)가 열리고,
    상세 시트의 '이 할 일 삭제'로 삭제한다.
    v50: 홈 #hswipe 'to do' 카드(rowTap=false)는 할 일 글씨를 두 번 탭/더블클릭하면 그 카드 안에서 바로 인라인 편집한다
-   (#todo와 같은 #tInlineInput.tinline을 써서 Enter 저장 · Esc 취소 · blur 저장이 그대로 동작). 한 번 탭은 예전처럼 아무 일도 하지 않는다. */
+   (#todo와 같은 #tInlineInput.tinline을 써서 Enter 저장 · Esc 취소 · blur 저장이 그대로 동작). 한 번 탭은 예전처럼 아무 일도 하지 않는다.
+   v51: 한 줄 input 대신 자동 높이 textarea(rows=1) — 2줄 이상 긴 할 일도 줄바꿈 그대로 다 보이고 커서는 맨 끝에 둔다. */
 const todos = (k, rowTap = true) => (S.todos[k] || []).map(t => {
   const doneCls = t.done ? ' done' : '';
   if (!rowTap && tEdit && tEdit.k === k && tEdit.id === t.id)
-    return `<div class="row htedit" data-d="${k}" data-v="${esc(t.id)}"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow"><input type="text" id="tInlineInput" class="tinline" value="${esc(t.t)}" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false"></span></div>`;
+    return `<div class="row htedit" data-d="${k}" data-v="${esc(t.id)}"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow"><textarea id="tInlineInput" class="tinline" rows="1" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false">${esc(t.t)}</textarea></span></div>`;
   return `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button>${rowTap ? `<button type="button" class="grow${doneCls}" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히">${esc(t.t)}</button>` : `<button type="button" class="grow htodo${doneCls}" data-a="hTTap" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} — 두 번 눌러 수정">${esc(t.t)}</button>`}</div>`;
 }).join('')
   + `<form class="add" data-f="todo" data-d="${k}"><input name="t" placeholder="+ 할 일" enterkeyhint="done" autocomplete="off"></form>`;
@@ -412,15 +413,32 @@ const tToneOf = t => { const c = tCatOf(t); return TONES[c.tone] || TONES[0]; };
 const tSubs = t => (t && Array.isArray(t.subtasks) ? t.subtasks : []);
 /* ---------- v44: 할 일 제목 더블탭·더블클릭 인라인 편집 ---------- */
 function cancelTodoTap() { if (tTapT) { clearTimeout(tTapT); tTapT = 0; } tTapSig = ''; }
+/* v51: 인라인 편집 입력칸(자동 높이 textarea) — 글자·줄바꿈에 맞춰 전체 높이를 잡는다(2~3줄도 잘리지 않게)
+   height:auto로 접었다가 scrollHeight(패딩 포함) + 아래 테두리 두께로 높이를 정한다. */
+function tInlineSize(el) {
+  if (!el || !el.style) return;
+  el.style.height = 'auto';
+  const sh = Number(el.scrollHeight) || 0;
+  if (!sh) return;
+  const bw = (Number(el.offsetHeight) || 0) - (Number(el.clientHeight) || 0);
+  el.style.height = (sh + (bw > 0 ? bw : 0)) + 'px';
+}
+/* v51: 저장할 제목에는 개행을 넣지 않는다 — 붙여넣기 등으로 들어온 \r?\n은 공백으로 바꾸고 trim */
+const tInlineClean = s => String(s ?? '').replace(/\r?\n/g, ' ').trim();
 function tInlineOpen(k, id) {
   const t = (S.todos[k] || []).find(x => x.id === id); if (!t) return false;
   cancelTodoTap(); tEdit = { k, id };
   render();
   const inp = $('#tInlineInput');
   if (inp) {
+    // v51: 열릴 때 초기 높이를 즉시 scrollHeight로 계산해 2~3줄 전체가 바로 다 보이게 한다
+    tInlineSize(inp);
     // v40 iOS 규칙: 두 번째 탭의 click 스택 안에서 동기 focus → 키보드가 바로 올라온다
     try { if (inp.focus) inp.focus({ preventScroll: true }); } catch { try { if (inp.focus) inp.focus(); } catch {} }
-    try { if (inp.setSelectionRange) inp.setSelectionRange(String(inp.value || '').length, String(inp.value || '').length); } catch {}
+    tInlineSize(inp); // focus 뒤 폰트·줄바꿈이 확정된 높이로 한 번 더 보정
+    // v51: 커서를 글자 맨 끝에 둬서 긴 할 일도 끝부분이 보이게
+    const n = String(inp.value || '').length;
+    try { if (inp.setSelectionRange) inp.setSelectionRange(n, n); } catch {}
     try { if (inp.scrollIntoView) inp.scrollIntoView({ block: 'nearest' }); } catch {}
   }
   return true;
@@ -429,7 +447,7 @@ function tInlineFinish(el, commit) {
   if (!tEdit) return false;
   const { k, id } = tEdit; tEdit = null;
   const t = (S.todos[k] || []).find(x => x.id === id);
-  const val = el && el.value != null ? String(el.value).trim() : '';
+  const val = el && el.value != null ? tInlineClean(el.value) : '';
   if (commit && t && val && val !== t.t) { t.t = val; save(); refresh(); return true; }
   refresh(); // 취소(Escape)·빈 값·변경 없음 → 원래 제목 그대로 복원(할 일을 지우지 않는다)
   return false;
@@ -438,7 +456,7 @@ function tInlineBlur(el) {
   if (!tEdit) return false;
   const { k, id } = tEdit; tEdit = null;
   const t = (S.todos[k] || []).find(x => x.id === id);
-  const val = el && el.value != null ? String(el.value).trim() : '';
+  const val = el && el.value != null ? tInlineClean(el.value) : '';
   let changed = false;
   if (t && val && val !== t.t) { t.t = val; save(); changed = true; }
   setTimeout(refresh, 180); // 방금 탭한 체크박스·⋯ click(touchend 뒤)이 끝난 뒤 다시 그린다 — 0ms면 mousedown blur 직후 DOM이 바뀌어 탭이 유실됨
@@ -452,7 +470,7 @@ function todoRow(t, k) {
   const editing = !!(tEdit && tEdit.k === k && tEdit.id === t.id);
   const thumb = pid ? `<img class="tthumb" data-photo="${esc(pid)}" alt="사진 인증">` : '';
   const main = editing
-    ? `<div class="tgrow tediting" data-d="${k}" data-v="${esc(t.id)}"><span class="tgtext"><input type="text" id="tInlineInput" class="tinline" value="${esc(t.t)}" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false"></span>${thumb}</div>`
+    ? `<div class="tgrow tediting" data-d="${k}" data-v="${esc(t.id)}"><span class="tgtext"><textarea id="tInlineInput" class="tinline" rows="1" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false">${esc(t.t)}</textarea></span>${thumb}</div>`
     : `<button type="button" class="tgrow" data-a="tTap" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히"><span class="tgtext"><span class="tt">${esc(t.t)}</span>${memoSnip ? `<small class="tmemo">${esc(memoSnip)}</small>` : ''}</span>${thumb}</button>`;
   return `<div class="trow${t.done ? ' done' : ''}${editing ? ' editing' : ''}" data-d="${k}" data-v="${esc(t.id)}">
     <button type="button" class="tcheck${t.done ? ' on' : ''}" data-a="tToggle" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} ${t.done ? '완료 취소' : '완료'}"${t.done ? ` style="background:${tone};color:${ink}"` : ''}>✓</button>
@@ -3460,10 +3478,12 @@ document.addEventListener('dblclick', e => {
   cancelHomeTap();
   tInlineOpen(el.dataset.d || '', el.dataset.v || '');
 });
-/* v44: 할 일 인라인 편집 입력칸 — Enter 저장 · Escape 취소 · 포커스가 벗어나면(blur) 저장 */
+/* v44: 할 일 인라인 편집 입력칸 — Enter 저장 · Escape 취소 · 포커스가 벗어나면(blur) 저장
+   v51: 입력칸이 textarea가 되어도 Enter(Shift+Enter 포함)는 줄바꿈 대신 저장, 단 한글 IME 조합 중(e.isComposing)에는 무시해 조합을 깨지 않는다 */
 document.addEventListener('keydown', e => {
   const el = e.target;
   if (!el || !el.classList || !el.classList.contains('tinline')) return;
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'Enter') { if (e.preventDefault) e.preventDefault(); tInlineFinish(el, true); }
   else if (e.key === 'Escape' || e.key === 'Esc') { if (e.preventDefault) e.preventDefault(); tInlineFinish(el, false); }
 });
@@ -3689,6 +3709,7 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target, type = el.dataset.i;
+  if (el.classList && el.classList.contains('tinline')) { tInlineSize(el); return; } // v51: 인라인 textarea 자동 높이
   if (el.name === 'emoji' && el.classList && el.classList.contains('hfemo')) {
     const raw = el.value;
     if (!hasLoneSurrogate(raw) && hasEmoji(raw)) { const pick = lastEmojiOf(raw); if (pick && pick !== raw) el.value = pick; }
