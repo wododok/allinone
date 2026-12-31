@@ -300,8 +300,8 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tcdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:2px 0}
 /* v50: 요일+날짜를 한 줄로(월 1) 위쪽에 크게 쓰고, 그 아래 통통한 네잎클로버 안에 그날 '안 한 할 일' 개수를 쓴다.
    할 일이 있고 전부 끝낸 날은 완료 색으로 꽉 채워 ✓, 아직 남은 날은 옅은 클로버에 남은 개수, 할 일 없는 날은 빈 클로버. */
-.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;height:88px;padding:4px 0 0;border-radius:14px}
-.tcal.open .tcday{height:80px}
+.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;height:100px;padding:4px 0 0;border-radius:14px}
+.tcal.open .tcday{height:88px}
 .tcday .tctop{display:inline-flex;align-items:baseline;justify-content:center;gap:3px;line-height:1;white-space:nowrap;padding:2px 6px;margin:-2px 0;border-radius:99px;flex:none;transition:background .15s ease}
 .tcday .tcwd{font-style:normal;font-size:.84rem;font-weight:700;letter-spacing:-.02em;color:#8A8A90}
 .tcday .tcdate{font-size:1.08rem;font-weight:800;letter-spacing:-.03em;color:#1E1E1E}
