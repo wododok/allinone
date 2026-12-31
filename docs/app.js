@@ -21,6 +21,10 @@ let projFilter = 'all', projDoneOpen = true, projStepOpen = null, projLogOpen = 
 /* v44: 하위 할 일 삭제 펼침 · 할 일 제목 인라인 편집(더블탭·더블클릭) 상태 */
 let subOpen = null, tEdit = null, tTapT = 0, tTapSig = '';
 const TODO_TAP_DELAY = 250;
+/* v50: 홈 to do 카드 할 일 두 번 탭/더블클릭 → 홈에서 바로 인라인 편집 */
+let homeTapAt = 0, homeTapSig = '';
+const HOME_TAP_DELAY = 320;
+function cancelHomeTap() { homeTapAt = 0; homeTapSig = ''; }
 const urls = {};
 // 저장할 때마다 오늘의 할 일 스냅샷(위젯용)이 달라졌는지 보고, 달라졌을 때만 잠시 뒤 조용히 올린다(v37)
 // v43: 클라우드 텍스트 자동 백업(app_backup)도 저장할 때마다 5초 디바운스로 예약한다(내용이 그대로면 안 올림)
@@ -107,9 +111,15 @@ const planForm = (k, p) => {
 };
 
 /* v44: 텍스트 행 옆 × 삭제 버튼 제거. rowTap=true(데이·퀵 시트)면 할 일 글씨를 누를 때 상세 시트(tOpen)가 열리고,
-   상세 시트의 '이 할 일 삭제'로 삭제한다. 홈 #hswipe 'to do' 카드(rowTap=false)는 글씨만 표시한다 */
-const todos = (k, rowTap = true) => (S.todos[k] || []).map(t =>
-  `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button>${rowTap ? `<button type="button" class="grow${t.done ? ' done' : ''}" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히">${esc(t.t)}</button>` : `<span class="grow${t.done ? ' done' : ''}">${esc(t.t)}</span>`}</div>`).join('')
+   상세 시트의 '이 할 일 삭제'로 삭제한다.
+   v50: 홈 #hswipe 'to do' 카드(rowTap=false)는 할 일 글씨를 두 번 탭/더블클릭하면 그 카드 안에서 바로 인라인 편집한다
+   (#todo와 같은 #tInlineInput.tinline을 써서 Enter 저장 · Esc 취소 · blur 저장이 그대로 동작). 한 번 탭은 예전처럼 아무 일도 하지 않는다. */
+const todos = (k, rowTap = true) => (S.todos[k] || []).map(t => {
+  const doneCls = t.done ? ' done' : '';
+  if (!rowTap && tEdit && tEdit.k === k && tEdit.id === t.id)
+    return `<div class="row htedit" data-d="${k}" data-v="${esc(t.id)}"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button><span class="grow"><input type="text" id="tInlineInput" class="tinline" value="${esc(t.t)}" placeholder="할 일" aria-label="할 일 내용 수정" autocomplete="off" enterkeyhint="done" autocapitalize="off" spellcheck="false"></span></div>`;
+  return `<div class="row"><button class="check${t.done ? ' on' : ''}" data-a="todo" data-d="${k}" data-v="${esc(t.id)}" aria-label="완료">${t.done ? '✓' : ''}</button>${rowTap ? `<button type="button" class="grow${doneCls}" data-a="tOpen" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} 자세히">${esc(t.t)}</button>` : `<button type="button" class="grow htodo${doneCls}" data-a="hTTap" data-d="${k}" data-v="${esc(t.id)}" aria-label="${esc(t.t)} — 두 번 눌러 수정">${esc(t.t)}</button>`}</div>`;
+}).join('')
   + `<form class="add" data-f="todo" data-d="${k}"><input name="t" placeholder="+ 할 일" enterkeyhint="done" autocomplete="off"></form>`;
 
 /* ---------- 해빗 엔진 ---------- */
@@ -317,11 +327,25 @@ function tDayDoneColors(k) {
   return out;
 }
 const tBatchInk = cols => (cols.reduce((s, c) => s + toneLum(c), 0) / cols.length < 145 ? '#ffffff' : '#1E1E1E');
-function tDateShape(cols) {
-  if (!cols.length) return { cls: 'tcnum', style: '' };
-  const ink = tBatchInk(cols);
-  if (cols.length === 1) return { cls: 'tcnum fill', style: `background:${cols[0]};color:${ink}` };
-  return { cls: 'tcnum fill mix', style: `background:linear-gradient(135deg,${cols.join(', ')});color:${ink}` };
+/* v50: 날짜 숫자는 위쪽 요일과 나란히 빠지고, 그 아래 도형은 통통한 네잎클로버가 된다.
+   클로버 안에는 '그날 안 한 할 일' 개수(전체 − 완료)를 쓰고, 할 일이 있고 전부 끝낸 날은 완료 색으로 꽉 채워 ✓를 띄운다.
+   할 일이 없는 날은 빈 클로버. */
+const CLOVER_D = 'M16 3.99A8.5 8.5 0 0 0 3.99 16A8.5 8.5 0 0 0 16 28.01A8.5 8.5 0 0 0 28.01 16A8.5 8.5 0 0 0 16 3.99Z';
+function tCloverSvg(id, cols, alpha) {
+  const paint = c => alpha >= 1 ? c : hexRgba(c, alpha);
+  if (cols.length === 1) return `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${CLOVER_D}" style="fill:${paint(cols[0])}"/></svg>`;
+  const stops = cols.map((c, i) => `<stop offset="${Math.round(i / (cols.length - 1) * 100)}%" stop-color="${paint(c)}"/>`).join('');
+  return `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${stops}</linearGradient></defs><path d="${CLOVER_D}" style="fill:url(#${id})"/></svg>`;
+}
+function tClover(k) {
+  const list = S.todos[k] || [];
+  const total = list.length, doneN = list.filter(t => t && t.done).length, rem = total - doneN;
+  const cols = doneN ? tDayDoneColors(k) : [];
+  if (!total) return `<span class="tclover empty"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${CLOVER_D}"/></svg></span>`;
+  if (!rem) return `<span class="tclover done">${tCloverSvg(`tcg-${k}`, cols, 1)}<b style="color:${tBatchInk(cols)}">✓</b></span>`;
+  // 아직 남은 할 일이 있으면 그 개수. 이미 끝낸 게 있으면 그 카테고리 색을 옅게 깔아 진행을 살짝 보여 준다
+  const svg = cols.length ? tCloverSvg(`tcg-${k}`, cols, .24) : `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${CLOVER_D}"/></svg>`;
+  return `<span class="tclover${cols.length ? ' part' : ''}">${svg}<b>${rem}</b></span>`;
 }
 /* v34: 빨간 점 대신 그날 일정 제목을 작은 글씨로 — 마스킹테이프 없이 일정 색 글자만(파스텔은 종이 위에서 읽히게 조금 진하게) */
 function tEventInk(hex) {
@@ -352,11 +376,10 @@ function tDayCell(d, m, tk, sel) {
   const total = list.length, doneN = list.filter(t => t && t.done).length, rem = total - doneN;
   const out = todoCalOpen && d.getMonth() !== m;
   const wd = d.getDay(), hol = holidayOn(k).length > 0;
-  const shape = tDateShape(tDayDoneColors(k));
   const evs = tDayEvents(k), shown = evs.slice(0, 2), rest = evs.length - shown.length;
   const evHtml = shown.map(e => `<span class="tcev" style="color:${e.c}">${esc(e.t)}</span>`).join('') + (rest > 0 ? `<span class="tcev tcev-more">+${rest}</span>` : '');
-  const aria = `${long(d)}${total ? `, 할 일 ${doneN}/${total} 완료` : ''}${evs.length ? `, 일정 ${evs.length}개` : ''}`;
-  return `<button class="tcday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${hol ? ' hol' : ''}" data-a="tDate" data-v="${k}" aria-label="${aria}"><span class="${shape.cls}"${shape.style ? ` style="${shape.style}"` : ''}>${d.getDate()}</span>${evHtml ? `<span class="tcevs">${evHtml}</span>` : ''}</button>`;
+  const aria = `${long(d)}${total ? `, 할 일 ${doneN}/${total} 완료, ${rem}개 남음` : ''}${evs.length ? `, 일정 ${evs.length}개` : ''}`;
+  return `<button class="tcday${out ? ' out' : ''}${k === sel ? ' sel' : ''}${k === tk ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}${hol ? ' hol' : ''}" data-a="tDate" data-v="${k}" aria-label="${aria}"><span class="tctop"><i class="tcwd">${TCAL_DOW[wd]}</i><b class="tcdate">${d.getDate()}</b></span>${tClover(k)}${evHtml ? `<span class="tcevs">${evHtml}</span>` : ''}</button>`;
 }
 function tCalendar() {
   const y = cursor.getFullYear(), m = cursor.getMonth();
@@ -372,8 +395,8 @@ function tCalendar() {
     const fold = !todoCalOpen && w !== selRow;
     rows += `<div class="tcw${w === selRow ? ' cur' : ''}"${fold ? ' style="opacity:0" inert aria-hidden="true"' : ''}><div class="tcdays">${cells}</div></div>`;
   }
+  // v50: 요일은 각 칸에서 날짜와 나란히(월 1) 보여 주므로 따로 떠 있던 요일 머리줄(.tcdow)은 없앴다
   return `<div class="tcal${todoCalOpen ? ' open' : ''}">
-    <div class="tcdow">${TCAL_DOW.map((w, i) => `<span class="${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}</div>
     <div class="tcweeks" data-rows="${weeks}" data-sel="${selRow}" style="grid-template-rows:${tCalRowsTpl(weeks, selRow, todoCalOpen)}">${rows}</div>
   </div>`;
 }
@@ -1414,8 +1437,10 @@ const allStickers = () => [...S.stickers, ...Object.values(S.decos || {}).flat()
 function render() {
   hidePop();
   // v44: 할 일 인라인 편집은 #todo의 그 날짜 행에서만 유효 — 다른 탭·다른 날짜로 가면 원래 글씨로 돌아간다
-  if (tEdit && (tab !== 'todo' || tEdit.k !== key(cursor))) tEdit = null;
+  // v50: 홈 to do 카드도 오늘 날짜 한 줄에서 인라인 편집이 된다
+  if (tEdit && !((tab === 'todo' && tEdit.k === key(cursor)) || (tab === 'home' && tEdit.k === key(new Date())))) tEdit = null;
   if (tab !== 'todo') cancelTodoTap();
+  if (tab !== 'home') cancelHomeTap();
   const v = $('#view');
   v.style.transition = ''; v.style.transform = ''; v.style.opacity = '';
   document.body.classList.toggle('month', tab === 'month');
@@ -1471,7 +1496,6 @@ function setUrlHash(v) {
 if (typeof addEventListener === 'function') addEventListener('hashchange', () => { applyHashRoute(); });
 
 const daySheet = k => () => `${title(`${long(date(k))}${holidayTag(k)}`, '<button data-a="close">닫기</button>')}${appleBlock(k, true)}${planRows(plansOn(k))}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>`;
-const quickSheet = () => { const k = key(new Date()); return `${title('일정', '<button data-a="close">닫기</button>')}${planForm(k)}${title('to do')}<div class="sheetpad">${todos(k)}</div>${title('habit')}<div class="sheetpad"><form class="add" data-f="habit"><input name="t" placeholder="+ 새 습관" autocomplete="off"></form></div>${title('money')}<div class="sheetpad">${mQuickForm(k)}</div>`; };
 const settingsSheet = () => `${title('설정', '<button data-a="close">닫기</button>')}
   ${title('화면 테마')}<div class="themebox"><button type="button" class="${themeOf() === 'flat' ? 'on' : ''}" data-a="theme" data-v="flat">화이트 플랫</button><button type="button" class="${themeOf() === 'neu' ? 'on' : ''}" data-a="theme" data-v="neu">소프트 뉴모피즘</button></div>
   ${title('글꼴', `<span class="badge">${esc(S.fontName || '기본')}</span>`)}
@@ -2986,7 +3010,6 @@ const actions = {
   async noBg() { await DB.del('bg'); await applyBg(); },
   open(v) { openDay = v || null; render(); if (openDay) document.querySelector('.entry.open')?.scrollIntoView({block:'nearest'}); },
   day(v) { showSheet(daySheet(v)); },
-  quick() { if (deco) setDeco(false); showSheet(quickSheet); },
   settings() { if (deco) setDeco(false); showSheet(settingsSheet); },
   close() { closeSheet(); render(); },
   todo(v, el) { const t = S.todos[el.dataset.d].find(x => x.id === v); t.done = !t.done; save(); refresh(); },
@@ -3214,6 +3237,14 @@ const actions = {
     tTapSig = d + '|' + v;
     tTapT = setTimeout(() => { tTapT = 0; tTapSig = ''; subOpen = null; showSheet(() => todoDetailSheet(d, v)); }, TODO_TAP_DELAY);
   },
+  /* v50: 홈 to do 카드의 할 일 글씨 두 번 탭/더블클릭 → 홈 카드 안에서 그 자리 인라인 편집. 한 번 탭은 아무 일도 하지 않는다. */
+  hTTap(v, el) {
+    const d = (el && el.dataset && el.dataset.d) || '';
+    if (tEdit) return;
+    const sig = d + '|' + v, now = Date.now();
+    if (homeTapAt && homeTapSig === sig && now - homeTapAt <= HOME_TAP_DELAY) { cancelHomeTap(); tInlineOpen(d, v); return; }
+    homeTapAt = now; homeTapSig = sig;
+  },
   tOpen(v, el) { cancelTodoTap(); subOpen = null; showSheet(() => todoDetailSheet(el.dataset.d, v)); },
   tSubToggle(v, el) {
     const k = el.dataset.d, t = (S.todos[k] || []).find(x => x.id === el.dataset.t); if (!t) return;
@@ -3419,7 +3450,15 @@ function hMoveOrder(id, dir) {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   if (el.dataset.a !== 'tTap') cancelTodoTap(); // v44: 다른 버튼을 누르면 대기 중인 할 일 단일 탭은 취소
+  if (el.dataset.a !== 'hTTap') cancelHomeTap(); // v50: 다른 버튼을 누르면 대기 중인 홈 할 일 첫 탭은 취소
   actions[el.dataset.a](el.dataset.v, el, e);
+});
+/* v50: 마우스 더블클릭(OS 더블클릭 간격이 길 때)도 홈 할 일 인라인 편집으로 — 두 번 클릭이 이미 편집을 열었으면 다시 열지 않는다 */
+document.addEventListener('dblclick', e => {
+  const el = e.target && e.target.closest ? e.target.closest('[data-a="hTTap"]') : null; if (!el || tEdit) return;
+  if (e.preventDefault) e.preventDefault();
+  cancelHomeTap();
+  tInlineOpen(el.dataset.d || '', el.dataset.v || '');
 });
 /* v44: 할 일 인라인 편집 입력칸 — Enter 저장 · Escape 취소 · 포커스가 벗어나면(blur) 저장 */
 document.addEventListener('keydown', e => {

@@ -16,7 +16,6 @@ input,textarea,select,[contenteditable]{-webkit-tap-highlight-color:transparent;
 header{display:flex;align-items:center;gap:18px;padding:0 var(--pad);height:48px;flex:none}
 header button{color:var(--sub);min-height:40px}
 header .logo{flex:1;min-width:48px;text-align:left;font-size:2.4rem;font-weight:900;color:var(--ink);line-height:1}
-header .plus{font-size:1.6rem;font-weight:300}
 header .on{color:var(--ink);font-weight:700}
 main{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 main::-webkit-scrollbar{display:none}
@@ -296,27 +295,30 @@ input[type=range]{-webkit-appearance:auto;appearance:auto;accent-color:var(--ink
 .tpill:active{transform:scale(.94)}
 /* 접힌 주간 스트립 ↔ 펼친 월간 캘린더: 같은 그리드에서 행이 0fr↔1fr로 자란다 */
 .tcal{padding:0}
-.tcdow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:2px 0 4px}
-.tcdow span{text-align:center;font-size:.66rem;color:#8A8A90;font-weight:700;line-height:1}
-.tcdow .sun{color:#f0655c}
-.tcdow .sat{color:#4f7ee0}
 .tcweeks{display:grid;transition:grid-template-rows .28s cubic-bezier(.25,.8,.25,1)}
 .tcw{min-height:0;overflow:hidden;transition:opacity .2s ease}
 .tcdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:2px 0}
-/* v34: 날짜 숫자 자체가 도형 — 완료한 할 일이 1개라도 있으면 그 카테고리 색으로 채워지고, 여러 색이면 자연스럽게 섞인다 */
-.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;height:80px;padding:2px 0 0;border-radius:14px}
-.tcal.open .tcday{height:68px}
-.tcday .tcnum{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:12px;background:rgba(30,30,30,.045);font-size:.9rem;font-weight:700;letter-spacing:-.02em;line-height:1;color:#1E1E1E;flex:none;transition:transform .1s ease,background .15s ease}
-.tcday .tcnum.fill{font-weight:800}
-.tcday.sun .tcnum:not(.fill),.tcday.hol .tcnum:not(.fill){color:#e2574c}
-.tcday.sat .tcnum:not(.fill){color:#4f7ee0}
-.tcday.today:not(.sel) .tcnum{box-shadow:inset 0 0 0 1.5px #1E1E1E}
-.tcday.sel .tcnum{background:#111;color:#fff;box-shadow:none}
-.tcday.sel .tcnum.fill{box-shadow:0 0 0 2px #FCFBF9,0 0 0 4px #111}
-.tcday.out .tcnum{color:#C6C6CC;font-weight:600}
-.tcday.out .tcnum.fill{opacity:.45}
+/* v50: 요일+날짜를 한 줄로(월 1) 위쪽에 크게 쓰고, 그 아래 통통한 네잎클로버 안에 그날 '안 한 할 일' 개수를 쓴다.
+   할 일이 있고 전부 끝낸 날은 완료 색으로 꽉 채워 ✓, 아직 남은 날은 옅은 클로버에 남은 개수, 할 일 없는 날은 빈 클로버. */
+.tcday{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;height:88px;padding:4px 0 0;border-radius:14px}
+.tcal.open .tcday{height:80px}
+.tcday .tctop{display:inline-flex;align-items:baseline;justify-content:center;gap:3px;line-height:1;white-space:nowrap;padding:2px 6px;margin:-2px 0;border-radius:99px;flex:none;transition:background .15s ease}
+.tcday .tcwd{font-style:normal;font-size:.84rem;font-weight:700;letter-spacing:-.02em;color:#8A8A90}
+.tcday .tcdate{font-size:1.08rem;font-weight:800;letter-spacing:-.03em;color:#1E1E1E}
+.tcday.sun .tcwd,.tcday.sun .tcdate,.tcday.hol .tcwd,.tcday.hol .tcdate{color:#e2574c}
+.tcday.sat .tcwd,.tcday.sat .tcdate{color:#4f7ee0}
+.tcday.out .tcwd,.tcday.out .tcdate{color:#C6C6CC;font-weight:600}
+.tcday.sel .tctop{background:#111}
+.tcday.sel .tcwd{color:rgba(255,255,255,.78)}
+.tcday.sel .tcdate{color:#fff}
+.tcday .tclover{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:none;transition:transform .1s ease}
+.tcday .tclover svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tcday .tclover svg path{fill:rgba(30,30,30,.055);transition:fill .15s ease}
+.tcday .tclover b{position:relative;font-size:1rem;font-weight:800;line-height:1;letter-spacing:-.02em;color:#1E1E1E}
+.tcday.today:not(.sel) .tclover svg path{stroke:#1E1E1E;stroke-width:1.5}
+.tcday.out .tclover{opacity:.45}
 .tcday.out .tcevs{opacity:.4}
-.tcday:active .tcnum{transform:scale(.92)}
+.tcday:active .tclover{transform:scale(.92)}
 /* v34: 빨간 점 대신 그날 일정 제목을 작은 글씨로(테이프 없이 일정 색 글자만) */
 .tcday .tcevs{display:flex;flex-direction:column;align-items:stretch;gap:1px;width:100%;min-width:0;padding:0 2px;box-sizing:border-box}
 .tcday .tcev{display:block;font-size:.72rem;line-height:1.25;font-weight:700;letter-spacing:-.03em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -703,7 +705,6 @@ body.hasbg #app > header::before{content:'';position:absolute;left:0;right:0;top
 /* iOS 26.1 이전 홈 화면 웹앱은 상태 표시줄 뒤가 완전 투명 + 흰 시계라, 사진 맨 위가 밝으면 그 구간만 살짝 어두운 유리로 깐다(JS가 html.top-tint 토글) */
 html.top-tint body.hasbg #app > header::before{background:linear-gradient(to bottom,rgba(var(--top-tint,26,36,54),var(--top-tint-a,.4)) 0%,rgba(var(--top-tint,26,36,54),calc(var(--top-tint-a,.4) * .58)) 46%,rgba(var(--top-tint,26,36,54),0) 100%)}
 body.hasbg #app > header > button:not(.logo):not(#decoBtn){background:rgba(252,251,249,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.5);border-radius:99px;min-height:32px;height:32px;padding:0 14px;line-height:30px;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(30,30,30,.10)}
-body.hasbg #app > header > button.plus{padding:0;width:36px;font-size:1.35rem;font-weight:400}
 body.hasbg #app > header #decoBtn:not(.on){background:rgba(252,251,249,var(--card-a-soft,.56));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-color:rgba(255,255,255,.5);color:var(--ink);box-shadow:0 1px 3px rgba(30,30,30,.10)}
 body.hasbg #app > header #decoBtn.on{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:none}
 body.hasbg .tcatAdd{background:rgba(252,251,249,var(--card-a-soft,.68));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-color:rgba(30,30,30,.16);color:var(--ink);font-weight:700}
@@ -866,7 +867,6 @@ body[data-theme="neu"] .tcheck.on,
 body[data-theme="neu"] .check.on,
 body[data-theme="neu"] .hrow .hdot.on,
 body[data-theme="neu"] .hcell.on,
-body[data-theme="neu"] .tcday.sel b,
 body[data-theme="neu"] .mcel.sel .mcel-d,
 body[data-theme="neu"] .day.today b,
 body[data-theme="neu"] .hchip.on{
@@ -893,7 +893,7 @@ body.hasbg[data-theme="neu"] .applebox{
   border-radius:18px;
   box-shadow:0 6px 20px rgba(30,30,30,.05);
 }
-body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter button,.hviewsw button,.themebox button,.bgmodes button,.hcard,.mstat-card,.mcalbox,.mbudget,.mfix-post,.hadd,.madd,.msave,.tcatAdd,.wide,.hfok,.hmbtns .ok,.tcheck.on,.check.on,.tcday.sel b,.mcel.sel .mcel-d,.hcell.on,.hchip.on,.mbar,.msearch,.tadd input,.add input,.sbset input,.expense input,.mrow input,.mrow-btn,.hform input,.hform select){box-shadow:none !important}
+body.hasbg[data-theme="neu"] :is(.mtabs button,.mchip,.mseg button,.tfilter button,.hviewsw button,.themebox button,.bgmodes button,.hcard,.mstat-card,.mcalbox,.mbudget,.mfix-post,.hadd,.madd,.msave,.tcatAdd,.wide,.hfok,.hmbtns .ok,.tcheck.on,.check.on,.mcel.sel .mcel-d,.hcell.on,.hchip.on,.mbar,.msearch,.tadd input,.add input,.sbset input,.expense input,.mrow input,.mrow-btn,.hform input,.hform select){box-shadow:none !important}
 /* 설정: 화면 테마 */
 .themebox{display:flex;gap:6px;padding:4px var(--pad) 0}
 .themebox button{flex:1;min-height:36px;border:1px solid var(--line);border-radius:10px;font-size:.74rem;font-weight:700;color:var(--sub);background:#FCFBF8;padding:0 4px}
@@ -1162,8 +1162,6 @@ body[data-theme="neu"] .tcat-pill{box-shadow:var(--neu-up-sm);background:var(--p
 body[data-theme="neu"] .tcat-plus{box-shadow:var(--neu-up-sm)}
 body[data-theme="neu"] .tcheck:not(.on),body[data-theme="neu"] .tsub-check:not(.on){box-shadow:none;background:transparent}
 body[data-theme="neu"] .tcheck.on,body[data-theme="neu"] .tsub-check.on{box-shadow:none}
-body[data-theme="neu"] .tcday.sel .tcnum:not(.fill){box-shadow:none}
-body[data-theme="neu"] .tcday.sel .tcnum.fill{box-shadow:0 0 0 2px var(--paper),0 0 0 4px #111}
 body[data-theme="neu"] .tdmemo,body[data-theme="neu"] .tdphoto img,body[data-theme="neu"] .tdphotoadd{box-shadow:var(--neu-in-sm);background:var(--paper)}
 body.hasbg .tpill{background:rgba(255,255,255,.72);box-shadow:none}
 body.hasbg .tcat-pill{background:rgba(255,255,255,.6)}
@@ -1220,3 +1218,8 @@ body.home #view > .sec.hmoney > .head{flex:none}
 body.home #view > .sec.hmoney > .hmlist{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
 body.home #view > .sec.hmoney > .hmlist::-webkit-scrollbar{display:none}
 body.home #view > .sec.hmoney > .mquick{flex:none}
+
+/* ===== v50: 홈 to do 카드 할 일 두 번 탭/더블클릭 → 그 자리 인라인 편집 · 상단바 + 제거 후 다꾸·설정 오른쪽 정렬 ===== */
+body.home #hswipe .row .htodo{touch-action:manipulation}
+body.home #hswipe .row.htedit{padding:1px 0}
+body.home #hswipe .row .tinline{font-size:1rem;height:28px;line-height:1.3;padding:0 0 1px}
